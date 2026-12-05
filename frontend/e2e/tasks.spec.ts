@@ -25,18 +25,15 @@ test("Next.js SSR renders TaskBoard and handles full CRUD flow", async ({ page }
 
     await page.route("**/tasks.v1.TaskService/*", async (route) => {
       const url = route.request().url();
-      const postBuf = route.request().postDataBuffer();
-      const ab = postBuf
-        ? postBuf.buffer.slice(postBuf.byteOffset, postBuf.byteOffset + postBuf.byteLength)
-        : new ArrayBuffer(0);
+      const postBuf = route.request().postDataBuffer() ?? new Uint8Array();
 
       let responseBuf: ArrayBuffer;
       if (url.endsWith("/ListTasks")) {
-        const req = decodeGrpcWebRequest(ListTasksRequestSchema, ab);
+        const req = decodeGrpcWebRequest(ListTasksRequestSchema, postBuf);
         const filtered = req.includeCompleted ? tasks : tasks.filter((t) => !t.completed);
         responseBuf = encodeGrpcWebResponse(ListTasksResponseSchema, { tasks: filtered });
       } else if (url.endsWith("/CreateTask")) {
-        const req = decodeGrpcWebRequest(CreateTaskRequestSchema, ab);
+        const req = decodeGrpcWebRequest(CreateTaskRequestSchema, postBuf);
         const created = create(TaskItemSchema, {
           id: `e2e-${tasks.length + 1}`,
           title: req.title.trim(),
@@ -46,13 +43,13 @@ test("Next.js SSR renders TaskBoard and handles full CRUD flow", async ({ page }
         tasks = [created, ...tasks];
         responseBuf = encodeGrpcWebResponse(CreateTaskResponseSchema, { task: created });
       } else if (url.endsWith("/ToggleTask")) {
-        const req = decodeGrpcWebRequest(ToggleTaskRequestSchema, ab);
+        const req = decodeGrpcWebRequest(ToggleTaskRequestSchema, postBuf);
         const found = tasks.find((t) => t.id === req.id)!;
         const updated = create(TaskItemSchema, { ...found, completed: !found.completed });
         tasks = tasks.map((t) => (t.id === req.id ? updated : t));
         responseBuf = encodeGrpcWebResponse(ToggleTaskResponseSchema, { task: updated });
       } else if (url.endsWith("/DeleteTask")) {
-        const req = decodeGrpcWebRequest(DeleteTaskRequestSchema, ab);
+        const req = decodeGrpcWebRequest(DeleteTaskRequestSchema, postBuf);
         tasks = tasks.filter((t) => t.id !== req.id);
         responseBuf = encodeGrpcWebResponse(DeleteTaskResponseSchema, { deleted: true });
       } else {

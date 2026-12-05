@@ -1,2 +1,0 @@
-obj\Debug\net10.0\tasks\v1/Tasks.cs \
-obj\Debug\net10.0\tasks\v1/TasksGrpc.cs: ../../protos/tasks/v1/tasks.proto

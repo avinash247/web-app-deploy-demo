@@ -2,9 +2,9 @@ import { create, fromBinary, toBinary, type DescMessage, type MessageInitShape, 
 
 export function decodeGrpcWebRequest<T extends DescMessage>(
   schema: T,
-  buffer: ArrayBuffer
+  buffer: ArrayBuffer | Uint8Array
 ): MessageShape<T> {
-  const bytes = new Uint8Array(buffer);
+  const bytes = buffer instanceof Uint8Array ? buffer : new Uint8Array(buffer);
   if (bytes.length < 5) {
     return create(schema);
   }
