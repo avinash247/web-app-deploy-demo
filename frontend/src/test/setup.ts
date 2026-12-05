@@ -6,7 +6,7 @@ import { resetMockTasks } from "@/mocks/handlers";
 let restoreFetch: typeof globalThis.fetch | undefined;
 
 beforeAll(() => {
-  server.listen({ onUnhandledRequest: "error" });
+  server.listen({ onUnhandledFrame: "error" });
 
   // jsdom's AbortSignal does not match Node/undici's native AbortSignal in RequestInit.
   const mswPatchedFetch = globalThis.fetch;

@@ -100,4 +100,33 @@ describe("TaskBoard (Vitest + RTL + MSW gRPC-Web)", () => {
 
     expect(await screen.findByRole("alert")).toBeInTheDocument();
   });
+
+  it("renders an alert when DeleteTask or refreshTasks fails", async () => {
+    const user = userEvent.setup();
+    resetMockTasks([{ id: "del-1", title: "Delete failure item", completed: false }]);
+
+    render(<TaskBoard />);
+    const deleteBtn = await screen.findByLabelText("Delete Delete failure item");
+
+    server.use(
+      http.post("*/tasks.v1.TaskService/DeleteTask", () => {
+        return HttpResponse.error();
+      })
+    );
+
+    await user.click(deleteBtn);
+    expect(await screen.findByRole("alert")).toBeInTheDocument();
+
+    // Also cover refreshTasks failure branch after CreateTask succeeds
+    server.resetHandlers();
+    server.use(
+      http.post("*/tasks.v1.TaskService/ListTasks", () => {
+        return HttpResponse.error();
+      })
+    );
+
+    await user.type(screen.getByLabelText("New task title"), "Triggers refresh failure");
+    await user.click(screen.getByRole("button", { name: "Add Task" }));
+    expect(await screen.findByRole("alert")).toBeInTheDocument();
+  });
 });
