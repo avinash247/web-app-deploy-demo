@@ -13,7 +13,8 @@ beforeAll(() => {
   restoreFetch = mswPatchedFetch;
   globalThis.fetch = (input, init) => {
     if (init && "signal" in init) {
-      const { signal: _ignored, ...rest } = init;
+      const rest = { ...init };
+      delete rest.signal;
       return mswPatchedFetch(input, rest);
     }
     return mswPatchedFetch(input, init);

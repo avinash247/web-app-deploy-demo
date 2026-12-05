@@ -6,9 +6,13 @@ on:
   pull_request:
     branches: [main]
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   proto-contract:
-    name: Contract (Buf Lint & Breaking)
+    name: Contract (Buf Lint, Codegen Drift & Breaking)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -20,28 +24,55 @@ jobs:
           cache: "npm"
           cache-dependency-path: frontend/package-lock.json
       - run: npm ci --prefix frontend
-      - run: npx --prefix frontend buf lint
+      - name: Lint Protobuf contracts
+        run: npx --prefix frontend buf lint
+      - name: Verify generated TypeScript clients are up to date
+        run: |
+          npx --prefix frontend buf generate
+          git diff --exit-code frontend/src/gen
       - name: Check breaking proto changes against main
         if: github.event_name == 'pull_request'
         run: npx --prefix frontend buf breaking --against '.git#branch=main'
 
   backend-tests:
-    name: Backend (.NET 10 Unit & Integration)
+    name: Backend (.NET 10 Unit, Integration & Coverage)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-dotnet@v6
         with:
           dotnet-version: "10.0.x"
-      - name: Restore & Build
-        run: dotnet build backend/Tasks.slnx --configuration Release
+          cache: true
+          cache-dependency-path: "backend/**/*.csproj"
+      - name: Restore & Vulnerability Audit
+        run: |
+          dotnet restore backend/Tasks.slnx
+          dotnet list backend/Tasks.slnx package --vulnerable --include-transitive
+      - name: Build (.NET 10 Release)
+        run: dotnet build backend/Tasks.slnx --no-restore --configuration Release
       - name: Run Unit Tests (xUnit + NSubstitute + Shouldly)
-        run: dotnet test backend/Tasks.UnitTests/Tasks.UnitTests.csproj --no-build --configuration Release
+        run: >
+          dotnet test backend/Tasks.UnitTests/Tasks.UnitTests.csproj
+          --no-build --configuration Release
+          --results-directory TestResults/unit
+          --collect:"XPlat Code Coverage"
+          --logger "trx;LogFileName=unit-tests.trx"
       - name: Run Integration Tests (WebApplicationFactory + Testcontainers)
-        run: dotnet test backend/Tasks.IntegrationTests/Tasks.IntegrationTests.csproj --no-build --configuration Release
+        run: >
+          dotnet test backend/Tasks.IntegrationTests/Tasks.IntegrationTests.csproj
+          --no-build --configuration Release
+          --results-directory TestResults/integration
+          --collect:"XPlat Code Coverage"
+          --logger "trx;LogFileName=integration-tests.trx"
+      - name: Upload Backend Test & Coverage Reports
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: backend-test-results
+          path: TestResults/
 
   frontend-tests:
-    name: Frontend (Next.js Vitest + MSW + Playwright)
+    name: Frontend (Lint, Typecheck, Vitest Coverage, Build & Playwright)
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -54,7 +85,132 @@ jobs:
           cache: "npm"
           cache-dependency-path: frontend/package-lock.json
       - run: npm ci
-      - run: npm run typecheck
-      - run: npm test
-      - run: npx playwright install --with-deps chromium
-      - run: npm run test:e2e
+      - name: Production Dependency Audit
+        run: npm audit --omit=dev --audit-level=high
+      - name: Lint & Typecheck
+        run: |
+          npm run lint
+          npm run typecheck
+      - name: Unit & MSW Integration Tests with Coverage
+        run: npm run test:coverage
+      - name: Next.js Production Build
+        run: npm run build
+      - name: Cache Playwright Browsers
+        id: playwright-cache
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/ms-playwright
+          key: ${{ runner.os }}-playwright-${{ hashFiles('frontend/package-lock.json') }}
+      - name: Install Playwright Chromium
+        run: npx playwright install --with-deps chromium
+      - name: Playwright E2E (Network-Stubbed)
+        run: npm run test:e2e
+      - name: Upload Frontend Coverage & Playwright Artifacts
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: frontend-test-results
+          path: |
+            frontend/coverage/
+            frontend/playwright-report/
+            frontend/test-results/
+
+  fullstack-e2e:
+    name: Full-Stack E2E (Next.js + Live .NET 10 gRPC-Web)
+    needs: [backend-tests, frontend-tests]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: "10.0.x"
+          cache: true
+          cache-dependency-path: "backend/**/*.csproj"
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+          cache: "npm"
+          cache-dependency-path: frontend/package-lock.json
+      - name: Start .NET 10 gRPC-Web API
+        run: |
+          dotnet run --project backend/Tasks.Api/Tasks.Api.csproj -c Release --urls http://127.0.0.1:5055 > backend.log 2>&1 &
+          echo "BACKEND_PID=$!" >> $GITHUB_ENV
+          for i in $(seq 1 30); do
+            if curl -sf http://127.0.0.1:5055/healthz; then
+              echo "Backend is ready."
+              exit 0
+            fi
+            sleep 1
+          done
+          cat backend.log
+          exit 1
+      - name: Install & Build Next.js Frontend
+        working-directory: frontend
+        run: |
+          npm ci
+          npm run build
+      - name: Cache Playwright Browsers
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/ms-playwright
+          key: ${{ runner.os }}-playwright-${{ hashFiles('frontend/package-lock.json') }}
+      - name: Install Playwright Chromium
+        working-directory: frontend
+        run: npx playwright install --with-deps chromium
+      - name: Run Live Full-Stack Playwright E2E
+        working-directory: frontend
+        env:
+          E2E_REAL_BACKEND: "1"
+        run: npm run test:e2e
+      - name: Upload Full-Stack Diagnostics on Failure
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: fullstack-e2e-diagnostics
+          path: |
+            backend.log
+            frontend/playwright-report/
+            frontend/test-results/
+
+  perf-smoke:
+    name: Performance Smoke (Grafana k6 gRPC + SSR)
+    needs: [fullstack-e2e]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: "10.0.x"
+          cache: true
+          cache-dependency-path: "backend/**/*.csproj"
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+          cache: "npm"
+          cache-dependency-path: frontend/package-lock.json
+      - name: Install k6
+        run: |
+          sudo gpg -k
+          sudo gpg --no-default-keyring --keyring /usr/share/keyrings/k6-archive-keyring.gpg --keyserver hkp://keyserver.ubuntu.com:80 --recv-keys C5AD17C747E3415A3642D57D77C6C491D6AC1D69
+          echo "deb [signed-by=/usr/share/keyrings/k6-archive-keyring.gpg] https://dl.k6.io/deb stable main" | sudo tee /etc/apt/sources.list.d/k6.list
+          sudo apt-get update && sudo apt-get install -y k6
+      - name: Start .NET 10 Backend & Next.js Frontend
+        run: |
+          dotnet run --project backend/Tasks.Api/Tasks.Api.csproj -c Release --urls http://127.0.0.1:5055 > backend.log 2>&1 &
+          npm ci --prefix frontend
+          npm run build --prefix frontend
+          npm run start --prefix frontend > frontend.log 2>&1 &
+          for i in $(seq 1 30); do
+            if curl -sf http://127.0.0.1:5055/healthz && curl -sf http://127.0.0.1:3000 > /dev/null; then
+              echo "Full stack ready for k6."
+              exit 0
+            fi
+            sleep 1
+          done
+          cat backend.log frontend.log
+          exit 1
+      - name: Run k6 Smoke Threshold Check
+        env:
+          K6_MODE: smoke
+        run: k6 run perf/k6-grpc-load.js

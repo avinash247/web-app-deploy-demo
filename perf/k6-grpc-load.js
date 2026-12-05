@@ -5,12 +5,16 @@ import { check, sleep } from "k6";
 const grpcClient = new grpc.Client();
 grpcClient.load(["../protos"], "tasks/v1/tasks.proto");
 
+const isSmoke = __ENV.K6_MODE === "smoke";
+
 export const options = {
-  stages: [
-    { duration: "10s", target: 10 },
-    { duration: "20s", target: 25 },
-    { duration: "10s", target: 0 },
-  ],
+  stages: isSmoke
+    ? [{ duration: "10s", target: 5 }]
+    : [
+        { duration: "10s", target: 10 },
+        { duration: "20s", target: 25 },
+        { duration: "10s", target: 0 },
+      ],
   thresholds: {
     grpc_req_duration: ["p(95)<200"],
     http_req_duration: ["p(95)<300"],
@@ -30,30 +34,32 @@ export default function () {
 
   // 2. Check .NET 10 gRPC endpoint natively via k6/net/grpc
   grpcClient.connect(GRPC_ADDR, { plaintext: true });
-
-  const createRes = grpcClient.invoke("tasks.v1.TaskService/CreateTask", {
-    title: `k6 load task ${__VU}-${__ITER}`,
-  });
-  check(createRes, {
-    "CreateTask status is OK": (r) => r && r.status === grpc.StatusOK,
-  });
-
-  const listRes = grpcClient.invoke("tasks.v1.TaskService/ListTasks", {
-    include_completed: true,
-  });
-  check(listRes, {
-    "ListTasks status is OK": (r) => r && r.status === grpc.StatusOK,
-  });
-
-  if (createRes?.message?.task?.id) {
-    const delRes = grpcClient.invoke("tasks.v1.TaskService/DeleteTask", {
-      id: createRes.message.task.id,
+  try {
+    const createRes = grpcClient.invoke("tasks.v1.TaskService/CreateTask", {
+      title: `k6 load task ${__VU}-${__ITER}`,
     });
-    check(delRes, {
-      "DeleteTask status is OK": (r) => r && r.status === grpc.StatusOK,
+    check(createRes, {
+      "CreateTask status is OK": (r) => r && r.status === grpc.StatusOK,
     });
+
+    const listRes = grpcClient.invoke("tasks.v1.TaskService/ListTasks", {
+      include_completed: true,
+    });
+    check(listRes, {
+      "ListTasks status is OK": (r) => r && r.status === grpc.StatusOK,
+    });
+
+    if (createRes?.message?.task?.id) {
+      const delRes = grpcClient.invoke("tasks.v1.TaskService/DeleteTask", {
+        id: createRes.message.task.id,
+      });
+      check(delRes, {
+        "DeleteTask status is OK": (r) => r && r.status === grpc.StatusOK,
+      });
+    }
+  } finally {
+    grpcClient.close();
   }
 
-  grpcClient.close();
   sleep(0.2);
 }

@@ -54,6 +54,12 @@ export const handlers = [
         headers: grpcHeaders,
       });
     }
+    if (title.length > 120) {
+      return new HttpResponse(encodeGrpcWebError(3, "Task title cannot exceed 120 characters."), {
+        status: 200,
+        headers: grpcHeaders,
+      });
+    }
 
     const created = create(TaskItemSchema, {
       id: `mock-${store.length + 1}`,

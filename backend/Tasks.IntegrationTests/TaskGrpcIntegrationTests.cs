@@ -1,3 +1,7 @@
+using System.Buffers.Binary;
+using System.Net;
+using System.Net.Http.Headers;
+using Google.Protobuf;
 using Grpc.Core;
 using Grpc.Net.Client;
 using Shouldly;
@@ -74,5 +78,50 @@ public sealed class TaskGrpcIntegrationTests : IClassFixture<TasksApiWebAppFacto
             await client.ToggleTaskAsync(new ToggleTaskRequest { Id = "does-not-exist" }));
 
         ex.StatusCode.ShouldBe(StatusCode.NotFound);
+    }
+
+    [Fact]
+    public async Task GrpcWebEndpoint_ServesBinaryGrpcWebWithCorsHeaders()
+    {
+        var httpClient = _factory.CreateClient();
+        var payload = new ListTasksRequest { IncludeCompleted = true }.ToByteArray();
+        var frame = new byte[5 + payload.Length];
+        frame[0] = 0x00;
+        BinaryPrimitives.WriteUInt32BigEndian(frame.AsSpan(1, 4), (uint)payload.Length);
+        payload.CopyTo(frame, 5);
+
+        using var request = new HttpRequestMessage(HttpMethod.Post, "/tasks.v1.TaskService/ListTasks")
+        {
+            Version = HttpVersion.Version11,
+            Content = new ByteArrayContent(frame)
+        };
+        request.Content.Headers.ContentType = new MediaTypeHeaderValue("application/grpc-web+proto");
+        request.Headers.Add("Origin", "http://127.0.0.1:3000");
+        request.Headers.Add("X-Grpc-Web", "1");
+
+        using var response = await httpClient.SendAsync(request);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
+        response.Content.Headers.ContentType?.MediaType.ShouldBe("application/grpc-web");
+        response.Headers.GetValues("Access-Control-Allow-Origin").ShouldContain("*");
+        var exposed = string.Join(",", response.Headers.GetValues("Access-Control-Expose-Headers"));
+        exposed.ShouldContain("Grpc-Status");
+        exposed.ShouldContain("Grpc-Message");
+        exposed.ShouldContain("x-grpc-interceptor");
+    }
+
+    [Fact]
+    public async Task GrpcWebPreflight_ReturnsCorsPreflightHeaders()
+    {
+        var httpClient = _factory.CreateClient();
+        using var request = new HttpRequestMessage(HttpMethod.Options, "/tasks.v1.TaskService/CreateTask");
+        request.Headers.Add("Origin", "http://127.0.0.1:3000");
+        request.Headers.Add("Access-Control-Request-Method", "POST");
+        request.Headers.Add("Access-Control-Request-Headers", "content-type,x-grpc-web");
+
+        using var response = await httpClient.SendAsync(request);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        response.Headers.GetValues("Access-Control-Allow-Origin").ShouldContain("*");
     }
 }
