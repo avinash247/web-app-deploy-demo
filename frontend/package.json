@@ -19,7 +19,7 @@
     "@bufbuild/protobuf": "^2.2.5",
     "@connectrpc/connect": "^2.0.2",
     "@connectrpc/connect-web": "^2.0.2",
-    "next": "^15.3.0",
+    "next": "^16.4.6",
     "react": "^19.1.0",
     "react-dom": "^19.1.0"
   },
