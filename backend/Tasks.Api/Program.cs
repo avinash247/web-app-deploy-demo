@@ -1,8 +1,14 @@
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.DataProtection;
+using Microsoft.AspNetCore.DataProtection.KeyManagement;
+using Microsoft.AspNetCore.DataProtection.StackExchangeRedis;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Server.Kestrel.Core;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Caching.Distributed;
+using Microsoft.Extensions.Caching.Memory;
+using Microsoft.Extensions.Caching.StackExchangeRedis;
+using Microsoft.Extensions.Options;
 using OpenTelemetry.Metrics;
 using StackExchange.Redis;
 using Tasks.Api.Auth;
@@ -55,24 +61,40 @@ builder.Services.AddDbContext<TasksDbContext>((sp, options) =>
     options.UseSqlite(sqliteConn);
 });
 
-var redisConn = builder.Configuration.GetConnectionString("Redis");
-if (!string.IsNullOrWhiteSpace(redisConn))
+builder.Services.AddSingleton(sp =>
 {
-    var multiplexer = ConnectionMultiplexer.Connect(redisConn);
-    builder.Services.AddSingleton<IConnectionMultiplexer>(multiplexer);
-    builder.Services.AddStackExchangeRedisCache(options =>
+    var redisConn = sp.GetRequiredService<IConfiguration>().GetConnectionString("Redis");
+    return string.IsNullOrWhiteSpace(redisConn)
+        ? new RedisConnectionHolder(null)
+        : new RedisConnectionHolder(ConnectionMultiplexer.Connect(redisConn));
+});
+
+builder.Services.AddSingleton<IDistributedCache>(sp =>
+{
+    var holder = sp.GetRequiredService<RedisConnectionHolder>();
+    if (holder.Multiplexer is not null)
     {
-        options.Configuration = redisConn;
-        options.InstanceName = "TasksApi:";
+        return new RedisCache(Options.Create(new RedisCacheOptions
+        {
+            ConnectionMultiplexerFactory = () => Task.FromResult(holder.Multiplexer),
+            InstanceName = "TasksApi:"
+        }));
+    }
+
+    return new MemoryDistributedCache(Options.Create(new MemoryDistributedCacheOptions()));
+});
+
+builder.Services.AddDataProtection().SetApplicationName("TasksApi");
+builder.Services.AddOptions<KeyManagementOptions>()
+    .Configure<RedisConnectionHolder>((options, holder) =>
+    {
+        if (holder.Multiplexer is not null)
+        {
+            options.XmlRepository = new RedisXmlRepository(
+                () => holder.Multiplexer.GetDatabase(),
+                "TasksApi:DataProtectionKeys");
+        }
     });
-    builder.Services.AddDataProtection()
-        .SetApplicationName("TasksApi")
-        .PersistKeysToStackExchangeRedis(multiplexer, "TasksApi:DataProtectionKeys");
-}
-else
-{
-    builder.Services.AddDistributedMemoryCache();
-}
 
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddSingleton(TimeProvider.System);
@@ -171,7 +193,7 @@ if (app.Environment.IsDevelopment())
 
 app.MapGet("/health/live", () => Results.Ok(new { status = "ok" })).AllowAnonymous();
 
-static async Task<IResult> CheckReadinessAsync(TasksDbContext db, IServiceProvider sp, CancellationToken ct)
+static async Task<IResult> CheckReadinessAsync(TasksDbContext db, RedisConnectionHolder redisHolder, CancellationToken ct)
 {
     var dbReady = await db.Database.CanConnectAsync(ct);
     if (!dbReady)
@@ -179,7 +201,7 @@ static async Task<IResult> CheckReadinessAsync(TasksDbContext db, IServiceProvid
         return Results.StatusCode(StatusCodes.Status503ServiceUnavailable);
     }
 
-    var redis = sp.GetService<IConnectionMultiplexer>();
+    var redis = redisHolder.Multiplexer;
     if (redis is not null)
     {
         try
@@ -199,5 +221,7 @@ app.MapGet("/health/ready", CheckReadinessAsync).AllowAnonymous();
 app.MapGet("/healthz", CheckReadinessAsync).AllowAnonymous();
 
 app.Run();
+
+public sealed record RedisConnectionHolder(IConnectionMultiplexer? Multiplexer);
 
 public partial class Program;
