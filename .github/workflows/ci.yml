@@ -193,13 +193,15 @@ jobs:
           cache-dependency-path: frontend/package-lock.json
       - name: Install k6
         run: |
-          sudo gpg -k
-          sudo gpg --no-default-keyring --keyring /usr/share/keyrings/k6-archive-keyring.gpg --keyserver hkp://keyserver.ubuntu.com:80 --recv-keys C5AD17C747E3415A3642D57D77C6C491D6AC1D69
+          sudo rm -f /usr/share/keyrings/k6-archive-keyring.gpg
+          curl -fsSL https://dl.k6.io/key.gpg | sudo gpg --dearmor -o /usr/share/keyrings/k6-archive-keyring.gpg
+          sudo chmod 644 /usr/share/keyrings/k6-archive-keyring.gpg
           echo "deb [signed-by=/usr/share/keyrings/k6-archive-keyring.gpg] https://dl.k6.io/deb stable main" | sudo tee /etc/apt/sources.list.d/k6.list
           sudo apt-get update && sudo apt-get install -y k6
       - name: Start .NET 10 Backend & Next.js Frontend
         run: |
-          dotnet run --project backend/Tasks.Api/Tasks.Api.csproj -c Release --urls http://127.0.0.1:5055 > backend.log 2>&1 &
+          dotnet build backend/Tasks.Api/Tasks.Api.csproj -c Release
+          dotnet run --project backend/Tasks.Api/Tasks.Api.csproj --no-build -c Release --urls http://127.0.0.1:5055 > backend.log 2>&1 &
           npm ci --prefix frontend
           npm run build --prefix frontend
           npm run start --prefix frontend > frontend.log 2>&1 &
