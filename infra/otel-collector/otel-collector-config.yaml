@@ -1,0 +1,24 @@
+receivers:
+  filelog/tasks_api:
+    include: ["/var/log/tasks/*.log"]
+    operators:
+      - type: json_parser
+        timestamp:
+          parse_from: attributes.Timestamp
+          layout: "%Y-%m-%dT%H:%M:%S.%fZ"
+
+exporters:
+  splunk_hec:
+    token: "${SPLUNK_HEC_TOKEN}"
+    endpoint: "${SPLUNK_HEC_URL}"
+    source: "tasks-api"
+    sourcetype: "_json"
+    index: "apps_prod"
+    tls:
+      insecure_skip_verify: false
+
+service:
+  pipelines:
+    logs:
+      receivers: [filelog/tasks_api]
+      exporters: [splunk_hec]

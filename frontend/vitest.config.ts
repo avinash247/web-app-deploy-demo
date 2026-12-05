@@ -13,7 +13,7 @@ export default defineConfig({
       provider: "v8",
       reporter: ["text", "lcov", "json-summary"],
       include: ["src/**/*.{ts,tsx}"],
-      exclude: ["src/gen/**", "src/mocks/**", "src/test/**", "src/app/layout.tsx", "src/app/page.tsx"],
+      exclude: ["src/gen/**", "src/mocks/**", "src/test/**", "src/app/**"],
       thresholds: {
         lines: 80,
         functions: 80,

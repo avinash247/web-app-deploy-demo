@@ -1,8 +1,10 @@
+using System.Net;
+using System.Net.Http.Json;
 using Grpc.Net.Client;
-using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.Configuration;
 using Shouldly;
+using Tasks.Api.Auth;
 using Tasks.Contracts.V1;
 using Testcontainers.PostgreSql;
 
@@ -31,7 +33,10 @@ public sealed class PostgresTestcontainerTests : IAsyncLifetime
             });
         });
 
-        var httpClient = factory.CreateClient();
+        var httpClient = factory.CreateClient(new WebApplicationFactoryClientOptions { HandleCookies = true });
+        var loginResp = await httpClient.PostAsJsonAsync("/auth/login", new LoginRequest("admin", "AdminPass123!"));
+        loginResp.StatusCode.ShouldBe(HttpStatusCode.OK);
+
         var channel = GrpcChannel.ForAddress(httpClient.BaseAddress!, new GrpcChannelOptions { HttpClient = httpClient });
         var client = new TaskService.TaskServiceClient(channel);
 

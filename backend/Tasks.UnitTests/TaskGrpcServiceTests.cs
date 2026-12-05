@@ -1,6 +1,7 @@
 using Grpc.Core;
 using NSubstitute;
 using Shouldly;
+using Tasks.Api.Auth;
 using Tasks.Api.Domain;
 using Tasks.Api.Services;
 using Tasks.Contracts.V1;
@@ -14,12 +15,17 @@ public sealed class TaskGrpcServiceTests
     {
         var repo = Substitute.For<ITaskRepository>();
         var timestamp = new DateTimeOffset(2026, 12, 5, 11, 30, 0, TimeSpan.Zero);
-        repo.ListAsync(true, Arg.Any<CancellationToken>()).Returns(
+        repo.ListAsync(true, "alice", Arg.Any<CancellationToken>()).Returns(
         [
-            new TaskEntity { Id = "1", Title = "Verify Buf", Completed = true, CreatedAtUtc = timestamp }
+            new TaskEntity { Id = "1", Title = "Verify Buf", OwnerId = "alice", Completed = true, CreatedAtUtc = timestamp }
         ]);
 
-        var service = new TaskGrpcService(new TaskManager(repo, TimeProvider.System));
+        var currentUser = Substitute.For<ICurrentUserProvider>();
+        currentUser.IsAuthenticated.Returns(true);
+        currentUser.Username.Returns("alice");
+        currentUser.IsAdmin.Returns(false);
+
+        var service = new TaskGrpcService(new TaskManager(repo, TimeProvider.System), currentUser);
         var context = Substitute.For<ServerCallContext>();
 
         var response = await service.ListTasks(new ListTasksRequest { IncludeCompleted = true }, context);
@@ -29,5 +35,21 @@ public sealed class TaskGrpcServiceTests
         response.Tasks[0].Title.ShouldBe("Verify Buf");
         response.Tasks[0].Completed.ShouldBeTrue();
         response.Tasks[0].CreatedAtUtc.ShouldBe(timestamp.ToString("O"));
+    }
+
+    [Fact]
+    public async Task ListTasks_UnauthenticatedUser_ThrowsRpcUnauthenticated()
+    {
+        var repo = Substitute.For<ITaskRepository>();
+        var currentUser = Substitute.For<ICurrentUserProvider>();
+        currentUser.IsAuthenticated.Returns(false);
+
+        var service = new TaskGrpcService(new TaskManager(repo, TimeProvider.System), currentUser);
+        var context = Substitute.For<ServerCallContext>();
+
+        var ex = await Should.ThrowAsync<RpcException>(() =>
+            service.ListTasks(new ListTasksRequest { IncludeCompleted = true }, context));
+
+        ex.StatusCode.ShouldBe(StatusCode.Unauthenticated);
     }
 }

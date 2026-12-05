@@ -1,7 +1,7 @@
 import "@testing-library/jest-dom/vitest";
 import { afterAll, afterEach, beforeAll } from "vitest";
 import { server } from "@/mocks/server";
-import { resetMockTasks } from "@/mocks/handlers";
+import { resetMockSession, resetMockTasks } from "@/mocks/handlers";
 
 let restoreFetch: typeof globalThis.fetch | undefined;
 
@@ -23,6 +23,7 @@ beforeAll(() => {
 
 afterEach(() => {
   server.resetHandlers();
+  resetMockSession();
   resetMockTasks();
 });
 

@@ -26,5 +26,10 @@ public sealed class ValidationLoggingInterceptor(ILogger<ValidationLoggingInterc
             logger.LogWarning(ex, "Resource not found in gRPC call {Method}", context.Method);
             throw new RpcException(new Status(StatusCode.NotFound, ex.Message));
         }
+        catch (UnauthorizedAccessException ex)
+        {
+            logger.LogWarning(ex, "Authorization failure in gRPC call {Method}", context.Method);
+            throw new RpcException(new Status(StatusCode.PermissionDenied, ex.Message));
+        }
     }
 }

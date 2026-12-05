@@ -5,16 +5,29 @@ namespace Tasks.Api.Infrastructure;
 
 public sealed class EfTaskRepository(TasksDbContext dbContext) : ITaskRepository
 {
-    public async Task<IReadOnlyList<TaskEntity>> ListAsync(bool includeCompleted, CancellationToken cancellationToken = default)
+    private const int MaxPageSize = 200;
+
+    public async Task<IReadOnlyList<TaskEntity>> ListAsync(
+        bool includeCompleted,
+        string? ownerIdFilter = null,
+        CancellationToken cancellationToken = default)
     {
         var query = dbContext.Tasks.AsNoTracking();
+        if (!string.IsNullOrWhiteSpace(ownerIdFilter))
+        {
+            query = query.Where(t => t.OwnerId == ownerIdFilter);
+        }
+
         if (!includeCompleted)
         {
             query = query.Where(t => !t.Completed);
         }
 
         var items = await query.ToListAsync(cancellationToken);
-        return items.OrderByDescending(t => t.CreatedAtUtc).ToList();
+        return items
+            .OrderByDescending(t => t.CreatedAtUtc)
+            .Take(MaxPageSize)
+            .ToList();
     }
 
     public Task<TaskEntity?> GetByIdAsync(string id, CancellationToken cancellationToken = default)

@@ -15,7 +15,9 @@ public sealed class TasksDbContext(DbContextOptions<TasksDbContext> options) : D
             entity.Property(e => e.Id).HasMaxLength(64);
             entity.Property(e => e.Title).IsRequired().HasMaxLength(TaskManager.MaxTitleLength);
             entity.Property(e => e.Completed).IsRequired();
+            entity.Property(e => e.OwnerId).IsRequired().HasMaxLength(64);
             entity.Property(e => e.CreatedAtUtc).IsRequired();
+            entity.HasIndex(e => e.OwnerId);
         });
     }
 }
