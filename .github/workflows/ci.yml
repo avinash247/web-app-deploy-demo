@@ -30,9 +30,11 @@ jobs:
         run: |
           npx --prefix frontend buf generate
           git diff --exit-code frontend/src/gen
-      - name: Check breaking proto changes against main
+      - name: Check breaking proto changes against base branch
         if: github.event_name == 'pull_request'
-        run: npx --prefix frontend buf breaking --against '.git#branch=main'
+        run: |
+          git fetch --no-tags origin "${{ github.base_ref }}:refs/remotes/origin/${{ github.base_ref }}"
+          npx --prefix frontend buf breaking --against ".git#ref=refs/remotes/origin/${{ github.base_ref }}"
 
   backend-tests:
     name: Backend (.NET 10 Unit, Integration & Coverage)

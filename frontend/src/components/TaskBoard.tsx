@@ -17,9 +17,7 @@ export function TaskBoard({ client }: TaskBoardProps) {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const loadTasks = useCallback(async () => {
-    setLoading(true);
-    setError(null);
+  const refreshTasks = useCallback(async () => {
     try {
       const response = await grpcClient.listTasks({ includeCompleted });
       setTasks(response.tasks);
@@ -31,8 +29,31 @@ export function TaskBoard({ client }: TaskBoardProps) {
   }, [grpcClient, includeCompleted]);
 
   useEffect(() => {
-    void loadTasks();
-  }, [loadTasks]);
+    let cancelled = false;
+
+    grpcClient
+      .listTasks({ includeCompleted })
+      .then((response) => {
+        if (!cancelled) {
+          setTasks(response.tasks);
+          setError(null);
+        }
+      })
+      .catch((err) => {
+        if (!cancelled) {
+          setError(err instanceof Error ? err.message : "Failed to load tasks");
+        }
+      })
+      .finally(() => {
+        if (!cancelled) {
+          setLoading(false);
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [grpcClient, includeCompleted]);
 
   const handleCreate = async (e: FormEvent) => {
     e.preventDefault();
@@ -47,7 +68,7 @@ export function TaskBoard({ client }: TaskBoardProps) {
     try {
       await grpcClient.createTask({ title: trimmed });
       setTitle("");
-      await loadTasks();
+      await refreshTasks();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to create task");
     } finally {
@@ -59,7 +80,7 @@ export function TaskBoard({ client }: TaskBoardProps) {
     setError(null);
     try {
       await grpcClient.toggleTask({ id });
-      await loadTasks();
+      await refreshTasks();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to toggle task");
     }
@@ -69,7 +90,7 @@ export function TaskBoard({ client }: TaskBoardProps) {
     setError(null);
     try {
       await grpcClient.deleteTask({ id });
-      await loadTasks();
+      await refreshTasks();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to delete task");
     }

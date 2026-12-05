@@ -13,5 +13,6 @@ frontend/playwright-report/
 frontend/test-results/
 frontend/next-env.d.ts
 frontend/coverage/
+frontend/AGENTS.md
 TestResults/
 *.tsbuildinfo
