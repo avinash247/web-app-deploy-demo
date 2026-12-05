@@ -21,6 +21,8 @@ import {
   EventItemSchema,
   ListEventsRequestSchema,
   ListEventsResponseSchema,
+  UpdateEventRequestSchema,
+  UpdateEventResponseSchema,
   type EventItem,
 } from "../src/gen/schedule/v1/events_pb";
 import {
@@ -178,6 +180,19 @@ test("Next.js Auth + Role Authorization + To-Do & Schedule CRUD flow", async ({ 
         });
         events = [...events, created];
         responseBuf = encodeGrpcWebResponse(CreateEventResponseSchema, { event: created });
+      } else if (url.endsWith("/UpdateEvent")) {
+        const req = decodeGrpcWebRequest(UpdateEventRequestSchema, postBuf);
+        const found = events.find((e) => e.id === req.id)!;
+        const updated = create(EventItemSchema, {
+          ...found,
+          title: req.title.trim(),
+          description: req.description.trim(),
+          location: req.location.trim(),
+          startAtUtc: req.startAtUtc,
+          endAtUtc: req.endAtUtc,
+        });
+        events = events.map((e) => (e.id === req.id ? updated : e));
+        responseBuf = encodeGrpcWebResponse(UpdateEventResponseSchema, { event: updated });
       } else if (url.endsWith("/DeleteEvent")) {
         if (session.role !== "Admin") {
           responseBuf = encodeGrpcWebError(7, "Permission denied.");
@@ -262,6 +277,12 @@ test("Next.js Auth + Role Authorization + To-Do & Schedule CRUD flow", async ({ 
   await expect(page.getByText(eventTitle)).toBeVisible();
   await expect(page.getByText(/Room 101/)).toBeVisible();
 
-  await page.getByLabel(`Delete event ${eventTitle}`).click();
-  await expect(page.getByText(eventTitle)).not.toBeVisible();
+  await page.getByLabel(`Edit event ${eventTitle}`).click();
+  const updatedEventTitle = `${eventTitle} Updated`;
+  await page.getByLabel("Event title").fill(updatedEventTitle);
+  await page.getByRole("button", { name: "Save Event" }).click();
+  await expect(page.getByText(updatedEventTitle)).toBeVisible();
+
+  await page.getByLabel(`Delete event ${updatedEventTitle}`).click();
+  await expect(page.getByText(updatedEventTitle)).not.toBeVisible();
 });

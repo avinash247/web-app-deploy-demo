@@ -49,7 +49,7 @@ public static class AuthEndpoints
                 new KeyValuePair<string, object?>("outcome", "success"));
 
             return Results.Ok(new AuthUserResponse(user.Username, user.Role));
-        });
+        }).RequireRateLimiting("auth-login");
 
         group.MapPost("/logout", async (HttpContext httpContext) =>
         {

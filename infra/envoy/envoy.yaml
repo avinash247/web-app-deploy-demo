@@ -65,10 +65,6 @@ static_resources:
                           route:
                             cluster: tasks_api_http
                         - match:
-                            prefix: "/metrics"
-                          route:
-                            cluster: tasks_api_http
-                        - match:
                             prefix: "/"
                           route:
                             cluster: tasks_frontend

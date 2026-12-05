@@ -34,6 +34,13 @@ services:
         condition: service_healthy
     environment:
       ASPNETCORE_ENVIRONMENT: Production
+      Swagger__Enabled: "true"
+      Auth__Users__0__Username: "${DEMO_MEMBER_USER:-alice}"
+      Auth__Users__0__Password: "${DEMO_MEMBER_PASSWORD:-AlicePass123!}"
+      Auth__Users__0__Role: "Member"
+      Auth__Users__1__Username: "${DEMO_ADMIN_USER:-admin}"
+      Auth__Users__1__Password: "${DEMO_ADMIN_PASSWORD:-AdminPass123!}"
+      Auth__Users__1__Role: "Admin"
       ConnectionStrings__SqlServer: "Server=mssql,1433;Database=TasksDb;User Id=sa;Password=${MSSQL_SA_PASSWORD:-YourStrong@Passw0rd!};TrustServerCertificate=True;"
       ConnectionStrings__Redis: "redis:6379"
       AllowedHosts: "*"

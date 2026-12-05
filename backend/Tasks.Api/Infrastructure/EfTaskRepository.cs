@@ -36,11 +36,10 @@ public sealed class EfTaskRepository(TasksDbContext dbContext) : ITaskRepository
             query = query.Where(t => t.Title.ToLower().Contains(lowered));
         }
 
-        var items = await query.ToListAsync(cancellationToken);
-        return items
+        return await query
             .OrderByDescending(t => t.CreatedAtUtc)
             .Take(MaxPageSize)
-            .ToList();
+            .ToListAsync(cancellationToken);
     }
 
     public Task<TaskEntity?> GetByIdAsync(string id, CancellationToken cancellationToken = default)

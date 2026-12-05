@@ -21,10 +21,20 @@ public sealed class AuthUserStore
     private readonly IPasswordHasher<AppUser> _hasher;
     private readonly Dictionary<string, AppUser> _users;
 
-    public AuthUserStore(IPasswordHasher<AppUser> hasher, IConfiguration configuration, ILogger<AuthUserStore> logger)
+    public AuthUserStore(
+        IPasswordHasher<AppUser> hasher,
+        IConfiguration configuration,
+        IHostEnvironment environment,
+        ILogger<AuthUserStore> logger)
     {
         _hasher = hasher;
         var configured = configuration.GetSection("Auth").Get<AuthOptions>()?.Users ?? [];
+
+        if (configured.Count == 0 && !environment.IsDevelopment())
+        {
+            throw new InvalidOperationException(
+                "Auth:Users must be configured in non-Development environments.");
+        }
 
         var seeds = configured.Count > 0
             ? configured

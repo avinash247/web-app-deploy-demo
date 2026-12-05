@@ -1,8 +1,10 @@
+using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.DataProtection.KeyManagement;
 using Microsoft.AspNetCore.DataProtection.StackExchangeRedis;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.AspNetCore.Server.Kestrel.Core;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Distributed;
@@ -65,9 +67,14 @@ builder.Services.AddDbContext<TasksDbContext>((sp, options) =>
 builder.Services.AddSingleton(sp =>
 {
     var redisConn = sp.GetRequiredService<IConfiguration>().GetConnectionString("Redis");
-    return string.IsNullOrWhiteSpace(redisConn)
-        ? new RedisConnectionHolder(null)
-        : new RedisConnectionHolder(ConnectionMultiplexer.Connect(redisConn));
+    if (string.IsNullOrWhiteSpace(redisConn))
+    {
+        return new RedisConnectionHolder(null);
+    }
+
+    var options = ConfigurationOptions.Parse(redisConn);
+    options.AbortOnConnectFail = false;
+    return new RedisConnectionHolder(ConnectionMultiplexer.Connect(options));
 });
 
 builder.Services.AddSingleton<IDistributedCache>(sp =>
@@ -141,6 +148,22 @@ builder.Services.AddOptions<CookieAuthenticationOptions>(CookieAuthenticationDef
 
 builder.Services.AddAuthorization();
 
+var loginPermitLimit = builder.Configuration.GetValue("RateLimiting:LoginPermitPerMinute", 30);
+builder.Services.AddRateLimiter(options =>
+{
+    options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    options.AddPolicy("auth-login", httpContext =>
+    {
+        var ip = httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown";
+        return RateLimitPartition.GetFixedWindowLimiter(ip, _ => new FixedWindowRateLimiterOptions
+        {
+            PermitLimit = loginPermitLimit,
+            Window = TimeSpan.FromMinutes(1),
+            QueueLimit = 0
+        });
+    });
+});
+
 builder.Services.AddOpenTelemetry()
     .WithMetrics(metrics => metrics
         .AddAspNetCoreInstrumentation()
@@ -198,8 +221,29 @@ using (var scope = app.Services.CreateScope())
 
 app.UseRouting();
 app.UseCors("AllowFrontend");
+app.UseRateLimiter();
 
-if (app.Configuration.GetValue("Swagger:Enabled", true))
+var allowedOriginSet = new HashSet<string>(allowedOrigins, StringComparer.OrdinalIgnoreCase);
+app.Use(async (context, next) =>
+{
+    if ((HttpMethods.IsPost(context.Request.Method) ||
+         HttpMethods.IsPut(context.Request.Method) ||
+         HttpMethods.IsPatch(context.Request.Method) ||
+         HttpMethods.IsDelete(context.Request.Method)) &&
+        context.Request.Headers.TryGetValue("Origin", out var originValues))
+    {
+        var origin = originValues.FirstOrDefault();
+        if (!string.IsNullOrEmpty(origin) && !allowedOriginSet.Contains(origin))
+        {
+            context.Response.StatusCode = StatusCodes.Status403Forbidden;
+            return;
+        }
+    }
+
+    await next();
+});
+
+if (app.Configuration.GetValue("Swagger:Enabled", app.Environment.IsDevelopment()))
 {
     app.UseSwagger();
     app.UseSwaggerUI(options =>

@@ -3,11 +3,14 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import type { EventItem } from "@/gen/schedule/v1/events_pb";
 import type { AuthUser } from "@/lib/authClient";
+import { getErrorMessage, isUnauthenticatedError } from "@/lib/errorUtils";
 import { createEventClient, type EventServiceClient } from "@/lib/grpcClient";
+import styles from "./Workspace.module.css";
 
 interface SchedulePanelProps {
   user: AuthUser;
   client?: EventServiceClient;
+  onSessionExpired?: () => void;
 }
 
 function toIsoUtc(localValue: string): string {
@@ -18,29 +21,66 @@ function toIsoUtc(localValue: string): string {
   return Number.isNaN(parsed.getTime()) ? "" : parsed.toISOString();
 }
 
-export function SchedulePanel({ user, client }: SchedulePanelProps) {
+function toLocalInputValue(date: Date): string {
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
+
+function getDefaultWindow(): { start: string; end: string } {
+  const start = new Date();
+  start.setMinutes(0, 0, 0);
+  start.setHours(start.getHours() + 1);
+  const end = new Date(start.getTime() + 60 * 60 * 1000);
+  return { start: toLocalInputValue(start), end: toLocalInputValue(end) };
+}
+
+export function SchedulePanel({ user, client, onSessionExpired }: SchedulePanelProps) {
   const eventClient = useMemo(() => client ?? createEventClient(), [client]);
+  const defaults = useMemo(() => getDefaultWindow(), []);
+
   const [events, setEvents] = useState<EventItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const [editingId, setEditingId] = useState<string | null>(null);
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [location, setLocation] = useState("");
-  const [startLocal, setStartLocal] = useState("2026-12-10T09:00");
-  const [endLocal, setEndLocal] = useState("2026-12-10T10:00");
+  const [startLocal, setStartLocal] = useState(defaults.start);
+  const [endLocal, setEndLocal] = useState(defaults.end);
+
+  const handleFailure = useCallback(
+    (err: unknown, fallback: string) => {
+      if (isUnauthenticatedError(err)) {
+        onSessionExpired?.();
+        return;
+      }
+      setError(getErrorMessage(err, fallback));
+    },
+    [onSessionExpired]
+  );
+
+  const resetForm = useCallback(() => {
+    setEditingId(null);
+    setTitle("");
+    setDescription("");
+    setLocation("");
+    const nextDefaults = getDefaultWindow();
+    setStartLocal(nextDefaults.start);
+    setEndLocal(nextDefaults.end);
+  }, []);
 
   const refreshEvents = useCallback(async () => {
     try {
       const response = await eventClient.listEvents({});
       setEvents(response.events);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to load events");
+      handleFailure(err, "Failed to load events");
     } finally {
       setLoading(false);
     }
-  }, [eventClient]);
+  }, [eventClient, handleFailure]);
 
   useEffect(() => {
     let cancelled = false;
@@ -55,7 +95,7 @@ export function SchedulePanel({ user, client }: SchedulePanelProps) {
       })
       .catch((err) => {
         if (!cancelled) {
-          setError(err instanceof Error ? err.message : "Failed to load events");
+          handleFailure(err, "Failed to load events");
         }
       })
       .finally(() => {
@@ -67,9 +107,9 @@ export function SchedulePanel({ user, client }: SchedulePanelProps) {
     return () => {
       cancelled = true;
     };
-  }, [eventClient]);
+  }, [eventClient, handleFailure]);
 
-  const handleCreate = async (e: FormEvent) => {
+  const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     const trimmed = title.trim();
     if (!trimmed) {
@@ -87,38 +127,60 @@ export function SchedulePanel({ user, client }: SchedulePanelProps) {
     setSubmitting(true);
     setError(null);
     try {
-      await eventClient.createEvent({
-        title: trimmed,
-        description: description.trim(),
-        location: location.trim(),
-        startAtUtc,
-        endAtUtc,
-      });
-      setTitle("");
-      setDescription("");
-      setLocation("");
+      if (editingId) {
+        await eventClient.updateEvent({
+          id: editingId,
+          title: trimmed,
+          description: description.trim(),
+          location: location.trim(),
+          startAtUtc,
+          endAtUtc,
+        });
+      } else {
+        await eventClient.createEvent({
+          title: trimmed,
+          description: description.trim(),
+          location: location.trim(),
+          startAtUtc,
+          endAtUtc,
+        });
+      }
+      resetForm();
       await refreshEvents();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to schedule event");
+      handleFailure(err, editingId ? "Failed to update event" : "Failed to schedule event");
     } finally {
       setSubmitting(false);
     }
+  };
+
+  const handleEdit = (evt: EventItem) => {
+    setError(null);
+    setEditingId(evt.id);
+    setTitle(evt.title);
+    setDescription(evt.description);
+    setLocation(evt.location);
+    setStartLocal(toLocalInputValue(new Date(evt.startAtUtc)));
+    setEndLocal(toLocalInputValue(new Date(evt.endAtUtc)));
   };
 
   const handleDelete = async (id: string) => {
     setError(null);
     try {
       await eventClient.deleteEvent({ id });
+      if (editingId === id) {
+        resetForm();
+      }
       await refreshEvents();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to delete event");
+      handleFailure(err, "Failed to delete event");
     }
   };
 
   return (
     <div aria-label="Schedule and events">
-      <form onSubmit={handleCreate} style={{ display: "grid", gap: "0.75rem", marginBottom: "1rem" }}>
-        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "0.75rem" }}>
+      <form onSubmit={handleSubmit} className={styles.formGrid}>
+        <div className={styles.twoCol}>
           <input
             type="text"
             aria-label="Event title"
@@ -126,13 +188,7 @@ export function SchedulePanel({ user, client }: SchedulePanelProps) {
             value={title}
             onChange={(e) => setTitle(e.target.value)}
             disabled={submitting}
-            style={{
-              padding: "0.625rem 0.875rem",
-              borderRadius: 8,
-              border: "1px solid #475569",
-              background: "#0f172a",
-              color: "#f8fafc",
-            }}
+            className={styles.input}
           />
           <input
             type="text"
@@ -141,18 +197,12 @@ export function SchedulePanel({ user, client }: SchedulePanelProps) {
             value={location}
             onChange={(e) => setLocation(e.target.value)}
             disabled={submitting}
-            style={{
-              padding: "0.625rem 0.875rem",
-              borderRadius: 8,
-              border: "1px solid #475569",
-              background: "#0f172a",
-              color: "#f8fafc",
-            }}
+            className={styles.input}
           />
         </div>
 
-        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "0.75rem" }}>
-          <label style={{ display: "grid", gap: "0.25rem", fontSize: "0.8125rem", color: "#cbd5e1" }}>
+        <div className={styles.twoCol}>
+          <label className={styles.label}>
             Start time
             <input
               type="datetime-local"
@@ -160,16 +210,10 @@ export function SchedulePanel({ user, client }: SchedulePanelProps) {
               value={startLocal}
               onChange={(e) => setStartLocal(e.target.value)}
               disabled={submitting}
-              style={{
-                padding: "0.5rem 0.75rem",
-                borderRadius: 8,
-                border: "1px solid #475569",
-                background: "#0f172a",
-                color: "#f8fafc",
-              }}
+              className={styles.input}
             />
           </label>
-          <label style={{ display: "grid", gap: "0.25rem", fontSize: "0.8125rem", color: "#cbd5e1" }}>
+          <label className={styles.label}>
             End time
             <input
               type="datetime-local"
@@ -177,18 +221,12 @@ export function SchedulePanel({ user, client }: SchedulePanelProps) {
               value={endLocal}
               onChange={(e) => setEndLocal(e.target.value)}
               disabled={submitting}
-              style={{
-                padding: "0.5rem 0.75rem",
-                borderRadius: 8,
-                border: "1px solid #475569",
-                background: "#0f172a",
-                color: "#f8fafc",
-              }}
+              className={styles.input}
             />
           </label>
         </div>
 
-        <div style={{ display: "flex", gap: "0.75rem" }}>
+        <div className={styles.row}>
           <input
             type="text"
             aria-label="Event description"
@@ -196,101 +234,77 @@ export function SchedulePanel({ user, client }: SchedulePanelProps) {
             value={description}
             onChange={(e) => setDescription(e.target.value)}
             disabled={submitting}
-            style={{
-              flex: 1,
-              padding: "0.625rem 0.875rem",
-              borderRadius: 8,
-              border: "1px solid #475569",
-              background: "#0f172a",
-              color: "#f8fafc",
-            }}
+            className={`${styles.input} ${styles.flex1}`}
           />
-          <button
-            type="submit"
-            disabled={submitting}
-            style={{
-              padding: "0.625rem 1.25rem",
-              borderRadius: 8,
-              border: "none",
-              background: "#0369a1",
-              color: "#ffffff",
-              fontWeight: 600,
-              cursor: "pointer",
-            }}
-          >
-            {submitting ? "Scheduling..." : "Schedule Event"}
+          {editingId && (
+            <button type="button" onClick={resetForm} className={styles.secondaryButton}>
+              Cancel
+            </button>
+          )}
+          <button type="submit" disabled={submitting} className={styles.primaryButton}>
+            {submitting
+              ? editingId
+                ? "Saving..."
+                : "Scheduling..."
+              : editingId
+                ? "Save Event"
+                : "Schedule Event"}
           </button>
         </div>
       </form>
 
       {error && (
-        <div
-          role="alert"
-          style={{
-            background: "#450a0a",
-            color: "#fecaca",
-            padding: "0.75rem 1rem",
-            borderRadius: 8,
-            marginBottom: "1rem",
-          }}
-        >
+        <div role="alert" className={styles.alert}>
           {error}
         </div>
       )}
 
-      <div style={{ display: "flex", justifyContent: "space-between", marginBottom: "0.75rem" }}>
-        <span style={{ color: "#cbd5e1", fontSize: "0.875rem" }}>
+      <div className={styles.toolbar}>
+        <span className={styles.muted}>
           {events.length} {events.length === 1 ? "scheduled event" : "scheduled events"}
         </span>
       </div>
 
       {loading ? (
-        <p style={{ color: "#cbd5e1" }}>Loading events...</p>
+        <p className={styles.muted}>Loading events...</p>
       ) : events.length === 0 ? (
-        <p style={{ color: "#cbd5e1" }}>No events scheduled yet. Add one above!</p>
+        <p className={styles.muted}>No events scheduled yet. Add one above!</p>
       ) : (
-        <ul style={{ listStyle: "none", padding: 0, margin: 0, display: "grid", gap: "0.5rem" }}>
+        <ul className={styles.list}>
           {events.map((evt) => (
-            <li
-              key={evt.id}
-              style={{
-                display: "flex",
-                justifyContent: "space-between",
-                alignItems: "flex-start",
-                gap: "1rem",
-                padding: "0.875rem 1rem",
-                background: "#0f172a",
-                borderRadius: 8,
-                border: "1px solid #334155",
-              }}
-            >
+            <li key={evt.id} className={styles.listItem}>
               <div style={{ display: "grid", gap: "0.25rem" }}>
-                <strong style={{ color: "#f8fafc" }}>{evt.title}</strong>
-                <span style={{ color: "#cbd5e1", fontSize: "0.8125rem" }}>
+                <strong className={styles.titleActive}>{evt.title}</strong>
+                <span className={styles.muted} style={{ fontSize: "0.8125rem" }}>
                   {new Date(evt.startAtUtc).toLocaleString()} – {new Date(evt.endAtUtc).toLocaleString()}
                   {evt.location ? ` · ${evt.location}` : ""}
                 </span>
                 {evt.description && (
-                  <span style={{ color: "#cbd5e1", fontSize: "0.8125rem" }}>{evt.description}</span>
+                  <span className={styles.muted} style={{ fontSize: "0.8125rem" }}>
+                    {evt.description}
+                  </span>
                 )}
               </div>
-              {user.role === "Admin" && (
+              <div className={styles.row} style={{ gap: "0.5rem" }}>
                 <button
                   type="button"
-                  onClick={() => void handleDelete(evt.id)}
-                  aria-label={`Delete event ${evt.title}`}
-                  style={{
-                    background: "transparent",
-                    color: "#fca5a5",
-                    border: "1px solid #991b1b",
-                    borderRadius: 6,
-                    padding: "0.25rem 0.625rem",
-                    cursor: "pointer",
-                  }}
+                  onClick={() => handleEdit(evt)}
+                  aria-label={`Edit event ${evt.title}`}
+                  className={styles.secondaryButton}
                 >
-                  Delete
+                  Edit
                 </button>
-              )}
+                {user.role === "Admin" && (
+                  <button
+                    type="button"
+                    onClick={() => void handleDelete(evt.id)}
+                    aria-label={`Delete event ${evt.title}`}
+                    className={styles.dangerButton}
+                  >
+                    Delete
+                  </button>
+                )}
+              </div>
             </li>
           ))}
         </ul>

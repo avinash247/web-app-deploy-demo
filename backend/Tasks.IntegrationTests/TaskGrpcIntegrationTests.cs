@@ -261,5 +261,14 @@ public sealed class TaskGrpcIntegrationTests : IClassFixture<TasksApiWebAppFacto
         listResp.StatusCode.ShouldBe(HttpStatusCode.OK);
         var listJson = await listResp.Content.ReadAsStringAsync();
         listJson.ShouldContain("JSON Transcoded Task");
+
+        // Verify CSRF Origin guard rejects untrusted origins on mutating requests
+        using var untrustedReq = new HttpRequestMessage(HttpMethod.Post, "/api/v1/tasks")
+        {
+            Content = JsonContent.Create(new { title = "CSRF attempt" })
+        };
+        untrustedReq.Headers.Add("Origin", "https://evil.example");
+        var untrustedResp = await httpClient.SendAsync(untrustedReq);
+        untrustedResp.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
     }
 }

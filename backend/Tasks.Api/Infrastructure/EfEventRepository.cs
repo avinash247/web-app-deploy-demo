@@ -19,23 +19,20 @@ public sealed class EfEventRepository(TasksDbContext dbContext) : IEventReposito
             query = query.Where(e => e.OwnerId == ownerIdFilter);
         }
 
-        var items = await query.ToListAsync(cancellationToken);
-        IEnumerable<EventEntity> filtered = items;
-
         if (fromUtc.HasValue)
         {
-            filtered = filtered.Where(e => e.EndAtUtc >= fromUtc.Value);
+            query = query.Where(e => e.EndAtUtc >= fromUtc.Value);
         }
 
         if (toUtc.HasValue)
         {
-            filtered = filtered.Where(e => e.StartAtUtc <= toUtc.Value);
+            query = query.Where(e => e.StartAtUtc <= toUtc.Value);
         }
 
-        return filtered
+        return await query
             .OrderBy(e => e.StartAtUtc)
             .Take(MaxPageSize)
-            .ToList();
+            .ToListAsync(cancellationToken);
     }
 
     public Task<EventEntity?> GetByIdAsync(string id, CancellationToken cancellationToken = default)
