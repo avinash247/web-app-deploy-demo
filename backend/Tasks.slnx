@@ -1,0 +1,5 @@
+<Solution>
+  <Project Path="Tasks.Api/Tasks.Api.csproj" />
+  <Project Path="Tasks.IntegrationTests/Tasks.IntegrationTests.csproj" />
+  <Project Path="Tasks.UnitTests/Tasks.UnitTests.csproj" />
+</Solution>

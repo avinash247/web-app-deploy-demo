@@ -1,0 +1,11 @@
+{
+  "proto": "../protos/tasks/v1/tasks.proto",
+  "call": "tasks.v1.TaskService.ListTasks",
+  "host": "127.0.0.1:5055",
+  "insecure": true,
+  "concurrency": 20,
+  "total": 500,
+  "data": {
+    "include_completed": true
+  }
+}

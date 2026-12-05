@@ -1,0 +1,55 @@
+name: Enterprise Testing Pyramid CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  proto-contract:
+    name: Contract (Buf Lint & Breaking)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: bufbuild/buf-setup-action@v1
+      - run: buf lint
+      - name: Check breaking proto changes against main
+        if: github.event_name == 'pull_request'
+        run: buf breaking --against '.git#branch=main'
+
+  backend-tests:
+    name: Backend (.NET 10 Unit & Integration)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+      - name: Restore & Build
+        run: dotnet build backend/Tasks.slnx --configuration Release
+      - name: Run Unit Tests (xUnit + NSubstitute + Shouldly)
+        run: dotnet test backend/Tasks.UnitTests/Tasks.UnitTests.csproj --no-build --configuration Release
+      - name: Run Integration Tests (WebApplicationFactory + Testcontainers)
+        run: dotnet test backend/Tasks.IntegrationTests/Tasks.IntegrationTests.csproj --no-build --configuration Release
+
+  frontend-tests:
+    name: Frontend (Next.js Vitest + MSW + Playwright)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:e2e

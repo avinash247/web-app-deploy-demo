@@ -1,0 +1,51 @@
+syntax = "proto3";
+
+package tasks.v1;
+
+option csharp_namespace = "Tasks.Contracts.V1";
+
+service TaskService {
+  rpc ListTasks (ListTasksRequest) returns (ListTasksResponse);
+  rpc CreateTask (CreateTaskRequest) returns (CreateTaskResponse);
+  rpc ToggleTask (ToggleTaskRequest) returns (ToggleTaskResponse);
+  rpc DeleteTask (DeleteTaskRequest) returns (DeleteTaskResponse);
+}
+
+message TaskItem {
+  string id = 1;
+  string title = 2;
+  bool completed = 3;
+  string created_at_utc = 4;
+}
+
+message ListTasksRequest {
+  bool include_completed = 1;
+}
+
+message ListTasksResponse {
+  repeated TaskItem tasks = 1;
+}
+
+message CreateTaskRequest {
+  string title = 1;
+}
+
+message CreateTaskResponse {
+  TaskItem task = 1;
+}
+
+message ToggleTaskRequest {
+  string id = 1;
+}
+
+message ToggleTaskResponse {
+  TaskItem task = 1;
+}
+
+message DeleteTaskRequest {
+  string id = 1;
+}
+
+message DeleteTaskResponse {
+  bool deleted = 1;
+}
