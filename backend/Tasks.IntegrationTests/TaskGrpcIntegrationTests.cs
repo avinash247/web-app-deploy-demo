@@ -231,4 +231,35 @@ public sealed class TaskGrpcIntegrationTests : IClassFixture<TasksApiWebAppFacto
         var metricsBody = await metricsResp.Content.ReadAsStringAsync();
         metricsBody.ShouldContain("tasks_operations_total");
     }
+
+    [Fact]
+    public async Task SwaggerAndGrpcJsonTranscodingEndpoints_WorkWithHttpOnlyCookie()
+    {
+        var (httpClient, _) = await CreateAuthenticatedPairAsync("admin", "AdminPass123!");
+
+        var swaggerJsonResp = await httpClient.GetAsync("/swagger/v1/swagger.json");
+        swaggerJsonResp.StatusCode.ShouldBe(HttpStatusCode.OK);
+        var swaggerJson = await swaggerJsonResp.Content.ReadAsStringAsync();
+        swaggerJson.ShouldContain("/api/v1/tasks");
+        swaggerJson.ShouldContain("/api/v1/events");
+        swaggerJson.ShouldContain("/auth/login");
+
+        var swaggerUiResp = await httpClient.GetAsync("/swagger/index.html");
+        swaggerUiResp.StatusCode.ShouldBe(HttpStatusCode.OK);
+
+        // Exercise gRPC JSON-transcoded REST endpoints directly with HttpOnly cookie
+        var createResp = await httpClient.PostAsJsonAsync("/api/v1/tasks", new
+        {
+            title = "JSON Transcoded Task",
+            priority = 3
+        });
+        createResp.StatusCode.ShouldBe(HttpStatusCode.OK);
+        var createdJson = await createResp.Content.ReadAsStringAsync();
+        createdJson.ShouldContain("JSON Transcoded Task");
+
+        var listResp = await httpClient.GetAsync("/api/v1/tasks?includeCompleted=true");
+        listResp.StatusCode.ShouldBe(HttpStatusCode.OK);
+        var listJson = await listResp.Content.ReadAsStringAsync();
+        listJson.ShouldContain("JSON Transcoded Task");
+    }
 }

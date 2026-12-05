@@ -39,6 +39,8 @@ services:
       AllowedHosts: "*"
       Cors__AllowedOrigins__0: "http://127.0.0.1:3000"
       Cors__AllowedOrigins__1: "http://localhost:3000"
+      Cors__AllowedOrigins__2: "http://127.0.0.1:8080"
+      Cors__AllowedOrigins__3: "http://localhost:8080"
     ports:
       - "5055:5055"
 
@@ -52,6 +54,17 @@ services:
       BACKEND_URL: "http://tasks-api:5055"
     ports:
       - "3000:3000"
+
+  envoy:
+    image: envoyproxy/envoy:v1.33-latest
+    depends_on:
+      - tasks-api
+      - tasks-frontend
+    volumes:
+      - ./envoy/envoy.yaml:/etc/envoy/envoy.yaml:ro
+    ports:
+      - "8080:8080"
+      - "9901:9901"
 
   prometheus:
     image: prom/prometheus:v3.2.1

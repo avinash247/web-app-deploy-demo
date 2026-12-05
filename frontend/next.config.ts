@@ -13,6 +13,14 @@ const nextConfig: NextConfig = {
         destination: `${backendUrl}/auth/:path*`,
       },
       {
+        source: "/api/v1/:path*",
+        destination: `${backendUrl}/api/v1/:path*`,
+      },
+      {
+        source: "/swagger/:path*",
+        destination: `${backendUrl}/swagger/:path*`,
+      },
+      {
         source: "/tasks.v1.TaskService/:path*",
         destination: `${backendUrl}/tasks.v1.TaskService/:path*`,
       },

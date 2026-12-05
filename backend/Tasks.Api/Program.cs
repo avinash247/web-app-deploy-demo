@@ -9,6 +9,7 @@ using Microsoft.Extensions.Caching.Distributed;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Caching.StackExchangeRedis;
 using Microsoft.Extensions.Options;
+using Microsoft.OpenApi.Models;
 using OpenTelemetry.Metrics;
 using StackExchange.Redis;
 using Tasks.Api.Auth;
@@ -149,13 +150,30 @@ builder.Services.AddOpenTelemetry()
 builder.Services.AddGrpc(options =>
 {
     options.Interceptors.Add<ValidationLoggingInterceptor>();
-});
+}).AddJsonTranscoding();
 builder.Services.AddGrpcReflection();
+builder.Services.AddEndpointsApiExplorer();
+builder.Services.AddGrpcSwagger();
+builder.Services.AddSwaggerGen(options =>
+{
+    options.SwaggerDoc("v1", new OpenApiInfo
+    {
+        Title = "Tasks & Schedule Enterprise API",
+        Version = "v1",
+        Description = "gRPC + gRPC-Web + JSON-transcoded REST endpoints behind Envoy API Gateway."
+    });
+});
 
 var allowedOrigins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>();
 if (allowedOrigins is null || allowedOrigins.Length == 0)
 {
-    allowedOrigins = ["http://127.0.0.1:3000", "http://localhost:3000"];
+    allowedOrigins =
+    [
+        "http://127.0.0.1:3000",
+        "http://localhost:3000",
+        "http://127.0.0.1:8080",
+        "http://localhost:8080"
+    ];
 }
 
 builder.Services.AddCors(options =>
@@ -180,6 +198,17 @@ using (var scope = app.Services.CreateScope())
 
 app.UseRouting();
 app.UseCors("AllowFrontend");
+
+if (app.Configuration.GetValue("Swagger:Enabled", true))
+{
+    app.UseSwagger();
+    app.UseSwaggerUI(options =>
+    {
+        options.SwaggerEndpoint("/swagger/v1/swagger.json", "Tasks & Schedule API v1");
+        options.RoutePrefix = "swagger";
+    });
+}
+
 app.UseAuthentication();
 app.UseAuthorization();
 app.UseGrpcWeb(new GrpcWebOptions { DefaultEnabled = true });

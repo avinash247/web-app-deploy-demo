@@ -12,7 +12,7 @@ public static class AuthEndpoints
 {
     public static IEndpointRouteBuilder MapAuthEndpoints(this IEndpointRouteBuilder endpoints)
     {
-        var group = endpoints.MapGroup("/auth").RequireCors("AllowFrontend");
+        var group = endpoints.MapGroup("/auth").WithTags("Auth").RequireCors("AllowFrontend");
 
         group.MapPost("/login", async (LoginRequest request, AuthUserStore userStore, HttpContext httpContext) =>
         {
