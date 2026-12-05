@@ -11,15 +11,26 @@ service TaskService {
   rpc DeleteTask (DeleteTaskRequest) returns (DeleteTaskResponse);
 }
 
+enum TaskPriority {
+  TASK_PRIORITY_UNSPECIFIED = 0;
+  TASK_PRIORITY_LOW = 1;
+  TASK_PRIORITY_MEDIUM = 2;
+  TASK_PRIORITY_HIGH = 3;
+}
+
 message TaskItem {
   string id = 1;
   string title = 2;
   bool completed = 3;
   string created_at_utc = 4;
+  TaskPriority priority = 5;
+  string due_at_utc = 6;
 }
 
 message ListTasksRequest {
   bool include_completed = 1;
+  string search = 2;
+  TaskPriority priority_filter = 3;
 }
 
 message ListTasksResponse {
@@ -28,6 +39,8 @@ message ListTasksResponse {
 
 message CreateTaskRequest {
   string title = 1;
+  TaskPriority priority = 2;
+  string due_at_utc = 3;
 }
 
 message CreateTaskResponse {

@@ -1,0 +1,65 @@
+syntax = "proto3";
+
+package schedule.v1;
+
+option csharp_namespace = "Tasks.Contracts.Schedule.V1";
+
+service EventService {
+  rpc ListEvents (ListEventsRequest) returns (ListEventsResponse);
+  rpc CreateEvent (CreateEventRequest) returns (CreateEventResponse);
+  rpc UpdateEvent (UpdateEventRequest) returns (UpdateEventResponse);
+  rpc DeleteEvent (DeleteEventRequest) returns (DeleteEventResponse);
+}
+
+message EventItem {
+  string id = 1;
+  string title = 2;
+  string description = 3;
+  string start_at_utc = 4;
+  string end_at_utc = 5;
+  string location = 6;
+  string owner_id = 7;
+  string created_at_utc = 8;
+}
+
+message ListEventsRequest {
+  string from_utc = 1;
+  string to_utc = 2;
+}
+
+message ListEventsResponse {
+  repeated EventItem events = 1;
+}
+
+message CreateEventRequest {
+  string title = 1;
+  string description = 2;
+  string start_at_utc = 3;
+  string end_at_utc = 4;
+  string location = 5;
+}
+
+message CreateEventResponse {
+  EventItem event = 1;
+}
+
+message UpdateEventRequest {
+  string id = 1;
+  string title = 2;
+  string description = 3;
+  string start_at_utc = 4;
+  string end_at_utc = 5;
+  string location = 6;
+}
+
+message UpdateEventResponse {
+  EventItem event = 1;
+}
+
+message DeleteEventRequest {
+  string id = 1;
+}
+
+message DeleteEventResponse {
+  bool deleted = 1;
+}
