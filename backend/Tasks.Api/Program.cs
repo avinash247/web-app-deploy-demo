@@ -104,6 +104,8 @@ builder.Services.AddSingleton<RedisTicketStore>();
 builder.Services.AddScoped<ICurrentUserProvider, HttpCurrentUserProvider>();
 builder.Services.AddScoped<ITaskRepository, EfTaskRepository>();
 builder.Services.AddScoped<TaskManager>();
+builder.Services.AddScoped<IEventRepository, EfEventRepository>();
+builder.Services.AddScoped<EventManager>();
 
 builder.Services
     .AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)
@@ -184,6 +186,7 @@ app.UseGrpcWeb(new GrpcWebOptions { DefaultEnabled = true });
 
 app.MapAuthEndpoints();
 app.MapGrpcService<TaskGrpcService>().EnableGrpcWeb().RequireCors("AllowFrontend");
+app.MapGrpcService<EventGrpcService>().EnableGrpcWeb().RequireCors("AllowFrontend");
 app.MapPrometheusScrapingEndpoint("/metrics").AllowAnonymous();
 
 if (app.Environment.IsDevelopment())

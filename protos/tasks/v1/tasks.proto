@@ -2,13 +2,35 @@ syntax = "proto3";
 
 package tasks.v1;
 
+import "google/api/annotations.proto";
+
 option csharp_namespace = "Tasks.Contracts.V1";
 
 service TaskService {
-  rpc ListTasks (ListTasksRequest) returns (ListTasksResponse);
-  rpc CreateTask (CreateTaskRequest) returns (CreateTaskResponse);
-  rpc ToggleTask (ToggleTaskRequest) returns (ToggleTaskResponse);
-  rpc DeleteTask (DeleteTaskRequest) returns (DeleteTaskResponse);
+  rpc ListTasks (ListTasksRequest) returns (ListTasksResponse) {
+    option (google.api.http) = {
+      get: "/api/v1/tasks"
+    };
+  }
+
+  rpc CreateTask (CreateTaskRequest) returns (CreateTaskResponse) {
+    option (google.api.http) = {
+      post: "/api/v1/tasks"
+      body: "*"
+    };
+  }
+
+  rpc ToggleTask (ToggleTaskRequest) returns (ToggleTaskResponse) {
+    option (google.api.http) = {
+      patch: "/api/v1/tasks/{id}/toggle"
+    };
+  }
+
+  rpc DeleteTask (DeleteTaskRequest) returns (DeleteTaskResponse) {
+    option (google.api.http) = {
+      delete: "/api/v1/tasks/{id}"
+    };
+  }
 }
 
 enum TaskPriority {

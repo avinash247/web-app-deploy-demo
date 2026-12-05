@@ -10,6 +10,8 @@ public sealed class EfTaskRepository(TasksDbContext dbContext) : ITaskRepository
     public async Task<IReadOnlyList<TaskEntity>> ListAsync(
         bool includeCompleted,
         string? ownerIdFilter = null,
+        string? search = null,
+        int? priorityFilter = null,
         CancellationToken cancellationToken = default)
     {
         var query = dbContext.Tasks.AsNoTracking();
@@ -21,6 +23,17 @@ public sealed class EfTaskRepository(TasksDbContext dbContext) : ITaskRepository
         if (!includeCompleted)
         {
             query = query.Where(t => !t.Completed);
+        }
+
+        if (priorityFilter is > 0)
+        {
+            query = query.Where(t => t.Priority == priorityFilter.Value);
+        }
+
+        if (!string.IsNullOrWhiteSpace(search))
+        {
+            var lowered = search.ToLowerInvariant();
+            query = query.Where(t => t.Title.ToLower().Contains(lowered));
         }
 
         var items = await query.ToListAsync(cancellationToken);

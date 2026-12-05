@@ -7,10 +7,23 @@ import {
   ListTasksRequestSchema,
   ListTasksResponseSchema,
   TaskItemSchema,
+  TaskPriority,
   ToggleTaskRequestSchema,
   ToggleTaskResponseSchema,
   type TaskItem,
 } from "@/gen/tasks/v1/tasks_pb";
+import {
+  CreateEventRequestSchema,
+  CreateEventResponseSchema,
+  DeleteEventRequestSchema,
+  DeleteEventResponseSchema,
+  EventItemSchema,
+  ListEventsRequestSchema,
+  ListEventsResponseSchema,
+  UpdateEventRequestSchema,
+  UpdateEventResponseSchema,
+  type EventItem,
+} from "@/gen/schedule/v1/events_pb";
 import { create } from "@bufbuild/protobuf";
 import type { AuthUser } from "@/lib/authClient";
 import {
@@ -25,6 +38,7 @@ interface StoredTask {
 }
 
 let store: StoredTask[] = [];
+let eventStore: EventItem[] = [];
 let currentSession: AuthUser | null = null;
 
 export function resetMockSession(user: AuthUser | null = null) {
@@ -32,7 +46,14 @@ export function resetMockSession(user: AuthUser | null = null) {
 }
 
 export function resetMockTasks(
-  initial: Array<{ id: string; title: string; completed: boolean; ownerId?: string }> = []
+  initial: Array<{
+    id: string;
+    title: string;
+    completed: boolean;
+    ownerId?: string;
+    priority?: TaskPriority;
+    dueAtUtc?: string;
+  }> = []
 ) {
   store = initial.map((entry) => ({
     ownerId: entry.ownerId ?? "alice",
@@ -40,9 +61,36 @@ export function resetMockTasks(
       id: entry.id,
       title: entry.title,
       completed: entry.completed,
+      priority: entry.priority ?? TaskPriority.MEDIUM,
+      dueAtUtc: entry.dueAtUtc ?? "",
       createdAtUtc: "2026-12-05T10:00:00.0000000Z",
     }),
   }));
+}
+
+export function resetMockEvents(
+  initial: Array<{
+    id: string;
+    title: string;
+    description?: string;
+    startAtUtc: string;
+    endAtUtc: string;
+    location?: string;
+    ownerId?: string;
+  }> = []
+) {
+  eventStore = initial.map((entry) =>
+    create(EventItemSchema, {
+      id: entry.id,
+      title: entry.title,
+      description: entry.description ?? "",
+      startAtUtc: entry.startAtUtc,
+      endAtUtc: entry.endAtUtc,
+      location: entry.location ?? "",
+      ownerId: entry.ownerId ?? "alice",
+      createdAtUtc: "2026-12-05T10:00:00.0000000Z",
+    })
+  );
 }
 
 const grpcHeaders = {
@@ -94,9 +142,12 @@ export const handlers = [
     }
 
     const req = decodeGrpcWebRequest(ListTasksRequestSchema, await request.arrayBuffer());
+    const q = req.search.trim().toLowerCase();
     const visible = store
       .filter((t) => currentSession!.role === "Admin" || t.ownerId === currentSession!.username)
       .filter((t) => req.includeCompleted || !t.item.completed)
+      .filter((t) => !req.priorityFilter || t.item.priority === req.priorityFilter)
+      .filter((t) => !q || t.item.title.toLowerCase().includes(q))
       .map((t) => t.item);
 
     return new HttpResponse(encodeGrpcWebResponse(ListTasksResponseSchema, { tasks: visible }), {
@@ -132,6 +183,8 @@ export const handlers = [
       id: `mock-${store.length + 1}`,
       title,
       completed: false,
+      priority: req.priority || TaskPriority.MEDIUM,
+      dueAtUtc: req.dueAtUtc,
       createdAtUtc: new Date().toISOString(),
     });
     store = [{ item: created, ownerId: currentSession.username }, ...store];
@@ -194,6 +247,118 @@ export const handlers = [
     const existed = store.some((t) => t.item.id === req.id);
     store = store.filter((t) => t.item.id !== req.id);
     return new HttpResponse(encodeGrpcWebResponse(DeleteTaskResponseSchema, { deleted: existed }), {
+      status: 200,
+      headers: grpcHeaders,
+    });
+  }),
+
+  http.post("*/schedule.v1.EventService/ListEvents", async ({ request }) => {
+    if (!currentSession) {
+      return new HttpResponse(encodeGrpcWebError(16, "Authentication required."), {
+        status: 200,
+        headers: grpcHeaders,
+      });
+    }
+
+    decodeGrpcWebRequest(ListEventsRequestSchema, await request.arrayBuffer());
+    const visible = eventStore.filter(
+      (e) => currentSession!.role === "Admin" || e.ownerId === currentSession!.username
+    );
+
+    return new HttpResponse(encodeGrpcWebResponse(ListEventsResponseSchema, { events: visible }), {
+      status: 200,
+      headers: grpcHeaders,
+    });
+  }),
+
+  http.post("*/schedule.v1.EventService/CreateEvent", async ({ request }) => {
+    if (!currentSession) {
+      return new HttpResponse(encodeGrpcWebError(16, "Authentication required."), {
+        status: 200,
+        headers: grpcHeaders,
+      });
+    }
+
+    const req = decodeGrpcWebRequest(CreateEventRequestSchema, await request.arrayBuffer());
+    if (!req.title.trim()) {
+      return new HttpResponse(encodeGrpcWebError(3, "Event title cannot be empty."), {
+        status: 200,
+        headers: grpcHeaders,
+      });
+    }
+    if (new Date(req.endAtUtc) <= new Date(req.startAtUtc)) {
+      return new HttpResponse(encodeGrpcWebError(3, "Event end time must be after start time."), {
+        status: 200,
+        headers: grpcHeaders,
+      });
+    }
+
+    const created = create(EventItemSchema, {
+      id: `evt-${eventStore.length + 1}`,
+      title: req.title.trim(),
+      description: req.description.trim(),
+      location: req.location.trim(),
+      startAtUtc: req.startAtUtc,
+      endAtUtc: req.endAtUtc,
+      ownerId: currentSession.username,
+      createdAtUtc: new Date().toISOString(),
+    });
+    eventStore = [...eventStore, created];
+    return new HttpResponse(encodeGrpcWebResponse(CreateEventResponseSchema, { event: created }), {
+      status: 200,
+      headers: grpcHeaders,
+    });
+  }),
+
+  http.post("*/schedule.v1.EventService/UpdateEvent", async ({ request }) => {
+    if (!currentSession) {
+      return new HttpResponse(encodeGrpcWebError(16, "Authentication required."), {
+        status: 200,
+        headers: grpcHeaders,
+      });
+    }
+
+    const req = decodeGrpcWebRequest(UpdateEventRequestSchema, await request.arrayBuffer());
+    const existing = eventStore.find((e) => e.id === req.id);
+    if (!existing) {
+      return new HttpResponse(encodeGrpcWebError(5, `Event '${req.id}' was not found.`), {
+        status: 200,
+        headers: grpcHeaders,
+      });
+    }
+    const updated = create(EventItemSchema, {
+      ...existing,
+      title: req.title.trim(),
+      description: req.description.trim(),
+      location: req.location.trim(),
+      startAtUtc: req.startAtUtc,
+      endAtUtc: req.endAtUtc,
+    });
+    eventStore = eventStore.map((e) => (e.id === req.id ? updated : e));
+    return new HttpResponse(encodeGrpcWebResponse(UpdateEventResponseSchema, { event: updated }), {
+      status: 200,
+      headers: grpcHeaders,
+    });
+  }),
+
+  http.post("*/schedule.v1.EventService/DeleteEvent", async ({ request }) => {
+    if (!currentSession) {
+      return new HttpResponse(encodeGrpcWebError(16, "Authentication required."), {
+        status: 200,
+        headers: grpcHeaders,
+      });
+    }
+    if (currentSession.role !== "Admin") {
+      return new HttpResponse(encodeGrpcWebError(7, "Permission denied."), {
+        status: 200,
+        headers: grpcHeaders,
+      });
+    }
+
+    const req = decodeGrpcWebRequest(DeleteEventRequestSchema, await request.arrayBuffer());
+    const existed = eventStore.some((e) => e.id === req.id);
+    eventStore = eventStore.filter((e) => e.id !== req.id);
+    return new HttpResponse(encodeGrpcWebResponse(DeleteEventResponseSchema, { deleted: existed }), {
       status: 200,
       headers: grpcHeaders,
     });

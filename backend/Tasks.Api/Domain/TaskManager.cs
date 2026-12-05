@@ -1,3 +1,5 @@
+using System.Globalization;
+
 namespace Tasks.Api.Domain;
 
 public sealed class TaskManager(ITaskRepository repository, TimeProvider timeProvider)
@@ -8,6 +10,8 @@ public sealed class TaskManager(ITaskRepository repository, TimeProvider timePro
         bool includeCompleted,
         string userId,
         bool isAdmin,
+        string? search = null,
+        int? priorityFilter = null,
         CancellationToken cancellationToken = default)
     {
         if (string.IsNullOrWhiteSpace(userId))
@@ -16,10 +20,18 @@ public sealed class TaskManager(ITaskRepository repository, TimeProvider timePro
         }
 
         var ownerFilter = isAdmin ? null : userId;
-        return repository.ListAsync(includeCompleted, ownerFilter, cancellationToken);
+        var normalizedSearch = string.IsNullOrWhiteSpace(search) ? null : search.Trim();
+        int? normalizedPriority = priorityFilter is > 0 ? priorityFilter : null;
+
+        return repository.ListAsync(includeCompleted, ownerFilter, normalizedSearch, normalizedPriority, cancellationToken);
     }
 
-    public async Task<TaskEntity> CreateAsync(string rawTitle, string ownerId, CancellationToken cancellationToken = default)
+    public async Task<TaskEntity> CreateAsync(
+        string rawTitle,
+        string ownerId,
+        int priority = 2,
+        string? dueAtUtcRaw = null,
+        CancellationToken cancellationToken = default)
     {
         if (string.IsNullOrWhiteSpace(ownerId))
         {
@@ -37,11 +49,24 @@ public sealed class TaskManager(ITaskRepository repository, TimeProvider timePro
             throw new ArgumentException($"Task title cannot exceed {MaxTitleLength} characters.", nameof(rawTitle));
         }
 
+        var normalizedPriority = priority is >= 1 and <= 3 ? priority : 2;
+        DateTimeOffset? parsedDueAt = null;
+        if (!string.IsNullOrWhiteSpace(dueAtUtcRaw))
+        {
+            if (!DateTimeOffset.TryParse(dueAtUtcRaw.Trim(), CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out var dt))
+            {
+                throw new ArgumentException("Due date must be a valid ISO-8601 timestamp.", nameof(dueAtUtcRaw));
+            }
+            parsedDueAt = dt;
+        }
+
         var entity = new TaskEntity
         {
             Id = Guid.NewGuid().ToString("N"),
             Title = title,
             Completed = false,
+            Priority = normalizedPriority,
+            DueAtUtc = parsedDueAt,
             OwnerId = ownerId.Trim(),
             CreatedAtUtc = timeProvider.GetUtcNow()
         };

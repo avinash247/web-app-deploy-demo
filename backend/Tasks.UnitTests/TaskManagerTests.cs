@@ -22,17 +22,27 @@ public sealed class TaskManagerTests
     [Fact]
     public async Task CreateAsync_TrimsTitleAndPersistsEntityWithOwner()
     {
-        var result = await _sut.CreateAsync("  Ship gRPC contracts  ", "alice");
+        var result = await _sut.CreateAsync("  Ship gRPC contracts  ", "alice", priority: 3, dueAtUtcRaw: "2026-12-10T17:00:00Z");
 
         result.Id.ShouldNotBeNullOrWhiteSpace();
         result.Title.ShouldBe("Ship gRPC contracts");
         result.OwnerId.ShouldBe("alice");
+        result.Priority.ShouldBe(3);
+        result.DueAtUtc.ShouldNotBeNull();
         result.Completed.ShouldBeFalse();
         result.CreatedAtUtc.ShouldBe(_timeProvider.GetUtcNow());
 
         await _repository.Received(1).AddAsync(
-            Arg.Is<TaskEntity>(e => e.Title == "Ship gRPC contracts" && e.OwnerId == "alice" && !e.Completed),
+            Arg.Is<TaskEntity>(e => e.Title == "Ship gRPC contracts" && e.OwnerId == "alice" && e.Priority == 3 && !e.Completed),
             Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task CreateAsync_InvalidDueDate_ThrowsArgumentException()
+    {
+        var ex = await Should.ThrowAsync<ArgumentException>(() =>
+            _sut.CreateAsync("Valid title", "alice", priority: 2, dueAtUtcRaw: "not-a-date"));
+        ex.Message.ShouldContain("ISO-8601");
     }
 
     [Theory]
@@ -56,11 +66,11 @@ public sealed class TaskManagerTests
     [Fact]
     public async Task ListAsync_ScopesMemberToOwnTasks_AndAllowsAdminAllTasks()
     {
-        await _sut.ListAsync(true, "alice", isAdmin: false);
-        await _repository.Received(1).ListAsync(true, "alice", Arg.Any<CancellationToken>());
+        await _sut.ListAsync(true, "alice", isAdmin: false, search: "  buf ", priorityFilter: 3);
+        await _repository.Received(1).ListAsync(true, "alice", "buf", 3, Arg.Any<CancellationToken>());
 
         await _sut.ListAsync(false, "admin", isAdmin: true);
-        await _repository.Received(1).ListAsync(false, null, Arg.Any<CancellationToken>());
+        await _repository.Received(1).ListAsync(false, null, null, null, Arg.Any<CancellationToken>());
     }
 
     [Fact]

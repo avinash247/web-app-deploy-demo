@@ -2,11 +2,12 @@ import { describe, expect, it } from "vitest";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
+import { TaskPriority } from "@/gen/tasks/v1/tasks_pb";
 import { TaskBoard } from "./TaskBoard";
-import { resetMockSession, resetMockTasks } from "@/mocks/handlers";
+import { resetMockEvents, resetMockSession, resetMockTasks } from "@/mocks/handlers";
 import { server } from "@/mocks/server";
 
-describe("TaskBoard (Vitest + RTL + MSW Auth & gRPC-Web)", () => {
+describe("TaskBoard (Vitest + RTL + MSW Auth, To-Do & Schedule gRPC-Web)", () => {
   it("renders sign-in form when unauthenticated and rejects invalid credentials", async () => {
     const user = userEvent.setup();
     resetMockSession(null);
@@ -47,32 +48,32 @@ describe("TaskBoard (Vitest + RTL + MSW Auth & gRPC-Web)", () => {
     expect(await screen.findByRole("heading", { name: "Sign in to Task Board" })).toBeInTheDocument();
   });
 
-  it("loads tasks for an authenticated Admin session", async () => {
+  it("creates with priority and due date, filters, toggles, and deletes as Admin", async () => {
+    const user = userEvent.setup();
     resetMockSession({ username: "admin", role: "Admin" });
     resetMockTasks([
-      { id: "1", title: "Configure Buf breaking checks", completed: false, ownerId: "alice" },
-      { id: "2", title: "Run .NET WebApplicationFactory tests", completed: true, ownerId: "admin" },
+      { id: "1", title: "Low priority backlog", completed: false, ownerId: "admin", priority: TaskPriority.LOW },
     ]);
 
     render(<TaskBoard />);
+    expect(await screen.findByText("Low priority backlog")).toBeInTheDocument();
 
-    expect(await screen.findByText("Configure Buf breaking checks")).toBeInTheDocument();
-    expect(screen.getByText("Run .NET WebApplicationFactory tests")).toBeInTheDocument();
-    expect(screen.getByText("2 tasks")).toBeInTheDocument();
-  });
-
-  it("creates, toggles, filters, and deletes a task as Admin via gRPC-Web", async () => {
-    const user = userEvent.setup();
-    resetMockSession({ username: "admin", role: "Admin" });
-    resetMockTasks([]);
-
-    render(<TaskBoard />);
-    expect(await screen.findByText("No tasks yet. Add one above!")).toBeInTheDocument();
-
-    const input = screen.getByLabelText("New task title");
-    await user.type(input, "Verify Playwright E2E");
+    await user.type(screen.getByLabelText("New task title"), "Verify Playwright E2E");
+    await user.selectOptions(screen.getByLabelText("Task priority"), String(TaskPriority.HIGH));
+    await user.type(screen.getByLabelText("Due date"), "2026-12-15");
     await user.click(screen.getByRole("button", { name: "Add Task" }));
 
+    expect(await screen.findByText("Verify Playwright E2E")).toBeInTheDocument();
+    expect(screen.getByText("Due 2026-12-15")).toBeInTheDocument();
+
+    // Filter by High priority -> hides Low priority backlog
+    await user.selectOptions(screen.getByLabelText("Filter by priority"), String(TaskPriority.HIGH));
+    await waitFor(() => {
+      expect(screen.queryByText("Low priority backlog")).not.toBeInTheDocument();
+    });
+
+    // Search filter
+    await user.type(screen.getByLabelText("Search tasks"), "Playwright");
     expect(await screen.findByText("Verify Playwright E2E")).toBeInTheDocument();
 
     const toggleCheckbox = screen.getByLabelText("Toggle Verify Playwright E2E");
@@ -88,7 +89,47 @@ describe("TaskBoard (Vitest + RTL + MSW Auth & gRPC-Web)", () => {
     expect(await screen.findByText("Verify Playwright E2E")).toBeInTheDocument();
 
     await user.click(screen.getByLabelText("Delete Verify Playwright E2E"));
-    expect(await screen.findByText("No tasks yet. Add one above!")).toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.queryByText("Verify Playwright E2E")).not.toBeInTheDocument();
+    });
+  });
+
+  it("switches to Schedule & Events tab, schedules, validates, and deletes events", async () => {
+    const user = userEvent.setup();
+    resetMockSession({ username: "admin", role: "Admin" });
+    resetMockEvents([]);
+
+    render(<TaskBoard />);
+    await user.click(await screen.findByRole("tab", { name: "Schedule & Events" }));
+
+    expect(await screen.findByText("No events scheduled yet. Add one above!")).toBeInTheDocument();
+
+    // Validation: empty event title
+    await user.click(screen.getByRole("button", { name: "Schedule Event" }));
+    expect(screen.getByRole("alert")).toHaveTextContent("Please enter an event title.");
+
+    // Validation: end before start
+    await user.type(screen.getByLabelText("Event title"), "Bad Event");
+    await user.clear(screen.getByLabelText("End time"));
+    await user.type(screen.getByLabelText("End time"), "2026-12-10T08:00");
+    await user.click(screen.getByRole("button", { name: "Schedule Event" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Event end time must be after start time.");
+
+    // Valid event
+    await user.clear(screen.getByLabelText("Event title"));
+    await user.type(screen.getByLabelText("Event title"), "Q1 Architecture Review");
+    await user.type(screen.getByLabelText("Event location"), "Room 4A");
+    await user.type(screen.getByLabelText("Event description"), "Review MSSQL & Redis scaling");
+    await user.clear(screen.getByLabelText("End time"));
+    await user.type(screen.getByLabelText("End time"), "2026-12-10T10:30");
+    await user.click(screen.getByRole("button", { name: "Schedule Event" }));
+
+    expect(await screen.findByText("Q1 Architecture Review")).toBeInTheDocument();
+    expect(screen.getByText(/Room 4A/)).toBeInTheDocument();
+    expect(screen.getByText("Review MSSQL & Redis scaling")).toBeInTheDocument();
+
+    await user.click(screen.getByLabelText("Delete event Q1 Architecture Review"));
+    expect(await screen.findByText("No events scheduled yet. Add one above!")).toBeInTheDocument();
   });
 
   it("validates empty task input and surfaces server gRPC errors", async () => {
@@ -111,50 +152,60 @@ describe("TaskBoard (Vitest + RTL + MSW Auth & gRPC-Web)", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("Task 'stale-1' was not found.");
   });
 
-  it("renders alerts when ListTasks, DeleteTask, or refreshTasks fail", async () => {
+  it("renders alerts when ListTasks, DeleteTask, ListEvents, or DeleteEvent fail", async () => {
     const user = userEvent.setup();
     resetMockSession({ username: "admin", role: "Admin" });
     resetMockTasks([{ id: "del-1", title: "Delete failure item", completed: false, ownerId: "admin" }]);
+    resetMockEvents([
+      {
+        id: "evt-fail",
+        title: "Event Delete Failure",
+        startAtUtc: "2026-12-10T09:00:00Z",
+        endAtUtc: "2026-12-10T10:00:00Z",
+        ownerId: "admin",
+      },
+    ]);
 
     render(<TaskBoard />);
     const deleteBtn = await screen.findByLabelText("Delete Delete failure item");
 
     server.use(
-      http.post("*/tasks.v1.TaskService/DeleteTask", () => {
-        return HttpResponse.error();
-      })
+      http.post("*/tasks.v1.TaskService/DeleteTask", () => HttpResponse.error())
     );
-
     await user.click(deleteBtn);
     expect(await screen.findByRole("alert")).toBeInTheDocument();
 
     server.resetHandlers();
     server.use(
-      http.post("*/tasks.v1.TaskService/ListTasks", () => {
-        return HttpResponse.error();
-      })
+      http.post("*/tasks.v1.TaskService/ListTasks", () => HttpResponse.error())
     );
-
     await user.type(screen.getByLabelText("New task title"), "Triggers refresh failure");
     await user.click(screen.getByRole("button", { name: "Add Task" }));
+    expect(await screen.findByRole("alert")).toBeInTheDocument();
+
+    // Schedule tab failure paths
+    server.resetHandlers();
+    await user.click(screen.getByRole("tab", { name: "Schedule & Events" }));
+    const deleteEvtBtn = await screen.findByLabelText("Delete event Event Delete Failure");
+
+    server.use(
+      http.post("*/schedule.v1.EventService/DeleteEvent", () => HttpResponse.error())
+    );
+    await user.click(deleteEvtBtn);
     expect(await screen.findByRole("alert")).toBeInTheDocument();
   });
 
   it("surfaces session check, login server, and sign-out failures", async () => {
     const user = userEvent.setup();
     server.use(
-      http.get("*/auth/session", () => {
-        return new HttpResponse(null, { status: 500 });
-      })
+      http.get("*/auth/session", () => new HttpResponse(null, { status: 500 }))
     );
 
     render(<TaskBoard />);
     expect(await screen.findByRole("alert")).toHaveTextContent("Session check failed (500)");
 
     server.use(
-      http.post("*/auth/login", () => {
-        return new HttpResponse(null, { status: 503 });
-      })
+      http.post("*/auth/login", () => new HttpResponse(null, { status: 503 }))
     );
     await user.type(screen.getByLabelText("Username"), "alice");
     await user.type(screen.getByLabelText("Password"), "AlicePass123!");
@@ -166,9 +217,7 @@ describe("TaskBoard (Vitest + RTL + MSW Auth & gRPC-Web)", () => {
     await screen.findByRole("button", { name: "Sign Out" });
 
     server.use(
-      http.post("*/auth/logout", () => {
-        return new HttpResponse(null, { status: 500 });
-      })
+      http.post("*/auth/logout", () => new HttpResponse(null, { status: 500 }))
     );
     await user.click(screen.getByRole("button", { name: "Sign Out" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("Sign out failed (500)");

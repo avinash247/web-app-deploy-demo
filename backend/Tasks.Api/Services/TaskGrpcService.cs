@@ -13,7 +13,13 @@ public sealed class TaskGrpcService(TaskManager taskManager, ICurrentUserProvide
     public override async Task<ListTasksResponse> ListTasks(ListTasksRequest request, ServerCallContext context)
     {
         var userId = RequireUserId();
-        var tasks = await taskManager.ListAsync(request.IncludeCompleted, userId, currentUser.IsAdmin, context.CancellationToken);
+        var tasks = await taskManager.ListAsync(
+            request.IncludeCompleted,
+            userId,
+            currentUser.IsAdmin,
+            request.Search,
+            (int)request.PriorityFilter,
+            context.CancellationToken);
         TasksTelemetry.OperationsCounter.Add(1,
             new KeyValuePair<string, object?>("operation", "list_tasks"),
             new KeyValuePair<string, object?>("outcome", "success"));
@@ -25,7 +31,12 @@ public sealed class TaskGrpcService(TaskManager taskManager, ICurrentUserProvide
     public override async Task<CreateTaskResponse> CreateTask(CreateTaskRequest request, ServerCallContext context)
     {
         var userId = RequireUserId();
-        var created = await taskManager.CreateAsync(request.Title, userId, context.CancellationToken);
+        var created = await taskManager.CreateAsync(
+            request.Title,
+            userId,
+            (int)request.Priority,
+            request.DueAtUtc,
+            context.CancellationToken);
         TasksTelemetry.OperationsCounter.Add(1,
             new KeyValuePair<string, object?>("operation", "create_task"),
             new KeyValuePair<string, object?>("outcome", "success"));
@@ -67,6 +78,10 @@ public sealed class TaskGrpcService(TaskManager taskManager, ICurrentUserProvide
         Id = entity.Id,
         Title = entity.Title,
         Completed = entity.Completed,
-        CreatedAtUtc = entity.CreatedAtUtc.ToString("O")
+        CreatedAtUtc = entity.CreatedAtUtc.ToString("O"),
+        Priority = Enum.IsDefined(typeof(TaskPriority), entity.Priority)
+            ? (TaskPriority)entity.Priority
+            : TaskPriority.Medium,
+        DueAtUtc = entity.DueAtUtc?.ToString("O") ?? string.Empty
     };
 }

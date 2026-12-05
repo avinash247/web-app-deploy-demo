@@ -2,15 +2,15 @@
 // @generated from file tasks/v1/tasks.proto (package tasks.v1, syntax proto3)
 /* eslint-disable */
 
-import type { GenFile, GenMessage, GenService } from "@bufbuild/protobuf/codegenv2";
-import { fileDesc, messageDesc, serviceDesc } from "@bufbuild/protobuf/codegenv2";
+import type { GenEnum, GenFile, GenMessage, GenService } from "@bufbuild/protobuf/codegenv2";
+import { enumDesc, fileDesc, messageDesc, serviceDesc } from "@bufbuild/protobuf/codegenv2";
 import type { Message } from "@bufbuild/protobuf";
 
 /**
  * Describes the file tasks/v1/tasks.proto.
  */
 export const file_tasks_v1_tasks: GenFile = /*@__PURE__*/
-  fileDesc("ChR0YXNrcy92MS90YXNrcy5wcm90bxIIdGFza3MudjEiUAoIVGFza0l0ZW0SCgoCaWQYASABKAkSDQoFdGl0bGUYAiABKAkSEQoJY29tcGxldGVkGAMgASgIEhYKDmNyZWF0ZWRfYXRfdXRjGAQgASgJIi0KEExpc3RUYXNrc1JlcXVlc3QSGQoRaW5jbHVkZV9jb21wbGV0ZWQYASABKAgiNgoRTGlzdFRhc2tzUmVzcG9uc2USIQoFdGFza3MYASADKAsyEi50YXNrcy52MS5UYXNrSXRlbSIiChFDcmVhdGVUYXNrUmVxdWVzdBINCgV0aXRsZRgBIAEoCSI2ChJDcmVhdGVUYXNrUmVzcG9uc2USIAoEdGFzaxgBIAEoCzISLnRhc2tzLnYxLlRhc2tJdGVtIh8KEVRvZ2dsZVRhc2tSZXF1ZXN0EgoKAmlkGAEgASgJIjYKElRvZ2dsZVRhc2tSZXNwb25zZRIgCgR0YXNrGAEgASgLMhIudGFza3MudjEuVGFza0l0ZW0iHwoRRGVsZXRlVGFza1JlcXVlc3QSCgoCaWQYASABKAkiJQoSRGVsZXRlVGFza1Jlc3BvbnNlEg8KB2RlbGV0ZWQYASABKAgyrgIKC1Rhc2tTZXJ2aWNlEkQKCUxpc3RUYXNrcxIaLnRhc2tzLnYxLkxpc3RUYXNrc1JlcXVlc3QaGy50YXNrcy52MS5MaXN0VGFza3NSZXNwb25zZRJHCgpDcmVhdGVUYXNrEhsudGFza3MudjEuQ3JlYXRlVGFza1JlcXVlc3QaHC50YXNrcy52MS5DcmVhdGVUYXNrUmVzcG9uc2USRwoKVG9nZ2xlVGFzaxIbLnRhc2tzLnYxLlRvZ2dsZVRhc2tSZXF1ZXN0GhwudGFza3MudjEuVG9nZ2xlVGFza1Jlc3BvbnNlEkcKCkRlbGV0ZVRhc2sSGy50YXNrcy52MS5EZWxldGVUYXNrUmVxdWVzdBocLnRhc2tzLnYxLkRlbGV0ZVRhc2tSZXNwb25zZUIVqgISVGFza3MuQ29udHJhY3RzLlYxYgZwcm90bzM");
+  fileDesc("ChR0YXNrcy92MS90YXNrcy5wcm90bxIIdGFza3MudjEijgEKCFRhc2tJdGVtEgoKAmlkGAEgASgJEg0KBXRpdGxlGAIgASgJEhEKCWNvbXBsZXRlZBgDIAEoCBIWCg5jcmVhdGVkX2F0X3V0YxgEIAEoCRIoCghwcmlvcml0eRgFIAEoDjIWLnRhc2tzLnYxLlRhc2tQcmlvcml0eRISCgpkdWVfYXRfdXRjGAYgASgJIm4KEExpc3RUYXNrc1JlcXVlc3QSGQoRaW5jbHVkZV9jb21wbGV0ZWQYASABKAgSDgoGc2VhcmNoGAIgASgJEi8KD3ByaW9yaXR5X2ZpbHRlchgDIAEoDjIWLnRhc2tzLnYxLlRhc2tQcmlvcml0eSI2ChFMaXN0VGFza3NSZXNwb25zZRIhCgV0YXNrcxgBIAMoCzISLnRhc2tzLnYxLlRhc2tJdGVtImAKEUNyZWF0ZVRhc2tSZXF1ZXN0Eg0KBXRpdGxlGAEgASgJEigKCHByaW9yaXR5GAIgASgOMhYudGFza3MudjEuVGFza1ByaW9yaXR5EhIKCmR1ZV9hdF91dGMYAyABKAkiNgoSQ3JlYXRlVGFza1Jlc3BvbnNlEiAKBHRhc2sYASABKAsyEi50YXNrcy52MS5UYXNrSXRlbSIfChFUb2dnbGVUYXNrUmVxdWVzdBIKCgJpZBgBIAEoCSI2ChJUb2dnbGVUYXNrUmVzcG9uc2USIAoEdGFzaxgBIAEoCzISLnRhc2tzLnYxLlRhc2tJdGVtIh8KEURlbGV0ZVRhc2tSZXF1ZXN0EgoKAmlkGAEgASgJIiUKEkRlbGV0ZVRhc2tSZXNwb25zZRIPCgdkZWxldGVkGAEgASgIKnYKDFRhc2tQcmlvcml0eRIdChlUQVNLX1BSSU9SSVRZX1VOU1BFQ0lGSUVEEAASFQoRVEFTS19QUklPUklUWV9MT1cQARIYChRUQVNLX1BSSU9SSVRZX01FRElVTRACEhYKElRBU0tfUFJJT1JJVFlfSElHSBADMq4CCgtUYXNrU2VydmljZRJECglMaXN0VGFza3MSGi50YXNrcy52MS5MaXN0VGFza3NSZXF1ZXN0GhsudGFza3MudjEuTGlzdFRhc2tzUmVzcG9uc2USRwoKQ3JlYXRlVGFzaxIbLnRhc2tzLnYxLkNyZWF0ZVRhc2tSZXF1ZXN0GhwudGFza3MudjEuQ3JlYXRlVGFza1Jlc3BvbnNlEkcKClRvZ2dsZVRhc2sSGy50YXNrcy52MS5Ub2dnbGVUYXNrUmVxdWVzdBocLnRhc2tzLnYxLlRvZ2dsZVRhc2tSZXNwb25zZRJHCgpEZWxldGVUYXNrEhsudGFza3MudjEuRGVsZXRlVGFza1JlcXVlc3QaHC50YXNrcy52MS5EZWxldGVUYXNrUmVzcG9uc2VCFaoCElRhc2tzLkNvbnRyYWN0cy5WMWIGcHJvdG8z");
 
 /**
  * @generated from message tasks.v1.TaskItem
@@ -35,6 +35,16 @@ export type TaskItem = Message<"tasks.v1.TaskItem"> & {
    * @generated from field: string created_at_utc = 4;
    */
   createdAtUtc: string;
+
+  /**
+   * @generated from field: tasks.v1.TaskPriority priority = 5;
+   */
+  priority: TaskPriority;
+
+  /**
+   * @generated from field: string due_at_utc = 6;
+   */
+  dueAtUtc: string;
 };
 
 /**
@@ -52,6 +62,16 @@ export type ListTasksRequest = Message<"tasks.v1.ListTasksRequest"> & {
    * @generated from field: bool include_completed = 1;
    */
   includeCompleted: boolean;
+
+  /**
+   * @generated from field: string search = 2;
+   */
+  search: string;
+
+  /**
+   * @generated from field: tasks.v1.TaskPriority priority_filter = 3;
+   */
+  priorityFilter: TaskPriority;
 };
 
 /**
@@ -86,6 +106,16 @@ export type CreateTaskRequest = Message<"tasks.v1.CreateTaskRequest"> & {
    * @generated from field: string title = 1;
    */
   title: string;
+
+  /**
+   * @generated from field: tasks.v1.TaskPriority priority = 2;
+   */
+  priority: TaskPriority;
+
+  /**
+   * @generated from field: string due_at_utc = 3;
+   */
+  dueAtUtc: string;
 };
 
 /**
@@ -179,6 +209,37 @@ export type DeleteTaskResponse = Message<"tasks.v1.DeleteTaskResponse"> & {
  */
 export const DeleteTaskResponseSchema: GenMessage<DeleteTaskResponse> = /*@__PURE__*/
   messageDesc(file_tasks_v1_tasks, 8);
+
+/**
+ * @generated from enum tasks.v1.TaskPriority
+ */
+export enum TaskPriority {
+  /**
+   * @generated from enum value: TASK_PRIORITY_UNSPECIFIED = 0;
+   */
+  UNSPECIFIED = 0,
+
+  /**
+   * @generated from enum value: TASK_PRIORITY_LOW = 1;
+   */
+  LOW = 1,
+
+  /**
+   * @generated from enum value: TASK_PRIORITY_MEDIUM = 2;
+   */
+  MEDIUM = 2,
+
+  /**
+   * @generated from enum value: TASK_PRIORITY_HIGH = 3;
+   */
+  HIGH = 3,
+}
+
+/**
+ * Describes the enum tasks.v1.TaskPriority.
+ */
+export const TaskPrioritySchema: GenEnum<TaskPriority> = /*@__PURE__*/
+  enumDesc(file_tasks_v1_tasks, 0);
 
 /**
  * @generated from service tasks.v1.TaskService

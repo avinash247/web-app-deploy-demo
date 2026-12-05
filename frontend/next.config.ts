@@ -16,6 +16,10 @@ const nextConfig: NextConfig = {
         source: "/tasks.v1.TaskService/:path*",
         destination: `${backendUrl}/tasks.v1.TaskService/:path*`,
       },
+      {
+        source: "/schedule.v1.EventService/:path*",
+        destination: `${backendUrl}/schedule.v1.EventService/:path*`,
+      },
     ];
   },
   async headers() {

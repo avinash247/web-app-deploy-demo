@@ -2,13 +2,36 @@ syntax = "proto3";
 
 package schedule.v1;
 
+import "google/api/annotations.proto";
+
 option csharp_namespace = "Tasks.Contracts.Schedule.V1";
 
 service EventService {
-  rpc ListEvents (ListEventsRequest) returns (ListEventsResponse);
-  rpc CreateEvent (CreateEventRequest) returns (CreateEventResponse);
-  rpc UpdateEvent (UpdateEventRequest) returns (UpdateEventResponse);
-  rpc DeleteEvent (DeleteEventRequest) returns (DeleteEventResponse);
+  rpc ListEvents (ListEventsRequest) returns (ListEventsResponse) {
+    option (google.api.http) = {
+      get: "/api/v1/events"
+    };
+  }
+
+  rpc CreateEvent (CreateEventRequest) returns (CreateEventResponse) {
+    option (google.api.http) = {
+      post: "/api/v1/events"
+      body: "*"
+    };
+  }
+
+  rpc UpdateEvent (UpdateEventRequest) returns (UpdateEventResponse) {
+    option (google.api.http) = {
+      put: "/api/v1/events/{id}"
+      body: "*"
+    };
+  }
+
+  rpc DeleteEvent (DeleteEventRequest) returns (DeleteEventResponse) {
+    option (google.api.http) = {
+      delete: "/api/v1/events/{id}"
+    };
+  }
 }
 
 message EventItem {

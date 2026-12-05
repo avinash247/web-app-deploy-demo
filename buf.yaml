@@ -4,6 +4,10 @@ modules:
 lint:
   use:
     - STANDARD
+  ignore:
+    - protos/google/api
 breaking:
   use:
     - FILE
+  ignore:
+    - protos/google/api
