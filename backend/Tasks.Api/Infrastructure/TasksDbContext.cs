@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 using Tasks.Api.Domain;
 
 namespace Tasks.Api.Infrastructure;
@@ -20,6 +21,7 @@ public sealed class TasksDbContext(DbContextOptions<TasksDbContext> options) : D
             entity.Property(e => e.OwnerId).IsRequired().HasMaxLength(64);
             entity.Property(e => e.CreatedAtUtc).IsRequired();
             entity.HasIndex(e => e.OwnerId);
+            entity.HasIndex(e => e.CreatedAtUtc);
         });
 
         modelBuilder.Entity<EventEntity>(entity =>
@@ -34,6 +36,24 @@ public sealed class TasksDbContext(DbContextOptions<TasksDbContext> options) : D
             entity.Property(e => e.OwnerId).IsRequired().HasMaxLength(64);
             entity.Property(e => e.CreatedAtUtc).IsRequired();
             entity.HasIndex(e => e.OwnerId);
+            entity.HasIndex(e => e.StartAtUtc);
         });
+
+        // SQLite cannot translate DateTimeOffset comparisons/ordering natively; store as sortable binary/ticks in SQLite
+        // while keeping native datetimeoffset/timestamptz columns in MSSQL and PostgreSQL.
+        if (Database.IsSqlite())
+        {
+            var converter = new DateTimeOffsetToBinaryConverter();
+            foreach (var entityType in modelBuilder.Model.GetEntityTypes())
+            {
+                foreach (var property in entityType.GetProperties())
+                {
+                    if (property.ClrType == typeof(DateTimeOffset) || property.ClrType == typeof(DateTimeOffset?))
+                    {
+                        property.SetValueConverter(converter);
+                    }
+                }
+            }
+        }
     }
 }

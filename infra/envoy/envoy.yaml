@@ -1,0 +1,125 @@
+admin:
+  address:
+    socket_address:
+      address: 0.0.0.0
+      port_value: 9901
+
+static_resources:
+  listeners:
+    - name: gateway_listener
+      address:
+        socket_address:
+          address: 0.0.0.0
+          port_value: 8080
+      filter_chains:
+        - filters:
+            - name: envoy.filters.network.http_connection_manager
+              typed_config:
+                "@type": type.googleapis.com/envoy.extensions.filters.network.http_connection_manager.v3.HttpConnectionManager
+                stat_prefix: ingress_http
+                access_log:
+                  - name: envoy.access_loggers.stdout
+                    typed_config:
+                      "@type": type.googleapis.com/envoy.extensions.access_loggers.stream.v3.StdoutAccessLog
+                route_config:
+                  name: gateway_routes
+                  virtual_hosts:
+                    - name: tasks_gateway
+                      domains: ["*"]
+                      cors:
+                        allow_origin_string_match:
+                          - exact: "http://127.0.0.1:8080"
+                          - exact: "http://localhost:8080"
+                          - exact: "http://127.0.0.1:3000"
+                          - exact: "http://localhost:3000"
+                        allow_methods: "GET, POST, PUT, PATCH, DELETE, OPTIONS"
+                        allow_headers: "content-type,x-grpc-web,x-user-agent,grpc-timeout,authorization"
+                        expose_headers: "grpc-status,grpc-message,grpc-encoding,grpc-accept-encoding,x-grpc-interceptor"
+                        allow_credentials: true
+                      routes:
+                        - match:
+                            prefix: "/api/auth/"
+                          route:
+                            prefix_rewrite: "/auth/"
+                            cluster: tasks_api_http
+                        - match:
+                            prefix: "/api/v1/"
+                          route:
+                            cluster: tasks_api_http
+                        - match:
+                            prefix: "/swagger"
+                          route:
+                            cluster: tasks_api_http
+                        - match:
+                            prefix: "/tasks.v1.TaskService/"
+                          route:
+                            cluster: tasks_api_grpc
+                            timeout: 15s
+                        - match:
+                            prefix: "/schedule.v1.EventService/"
+                          route:
+                            cluster: tasks_api_grpc
+                            timeout: 15s
+                        - match:
+                            prefix: "/health"
+                          route:
+                            cluster: tasks_api_http
+                        - match:
+                            prefix: "/"
+                          route:
+                            cluster: tasks_frontend
+                http_filters:
+                  - name: envoy.filters.http.grpc_web
+                    typed_config:
+                      "@type": type.googleapis.com/envoy.extensions.filters.http.grpc_web.v3.GrpcWeb
+                  - name: envoy.filters.http.cors
+                    typed_config:
+                      "@type": type.googleapis.com/envoy.extensions.filters.http.cors.v3.Cors
+                  - name: envoy.filters.http.router
+                    typed_config:
+                      "@type": type.googleapis.com/envoy.extensions.filters.http.router.v3.Router
+
+  clusters:
+    - name: tasks_api_grpc
+      type: STRICT_DNS
+      lb_policy: ROUND_ROBIN
+      typed_extension_protocol_options:
+        envoy.extensions.upstreams.http.v3.HttpProtocolOptions:
+          "@type": type.googleapis.com/envoy.extensions.upstreams.http.v3.HttpProtocolOptions
+          explicit_http_config:
+            http2_protocol_options: {}
+      load_assignment:
+        cluster_name: tasks_api_grpc
+        endpoints:
+          - lb_endpoints:
+              - endpoint:
+                  address:
+                    socket_address:
+                      address: tasks-api
+                      port_value: 5055
+
+    - name: tasks_api_http
+      type: STRICT_DNS
+      lb_policy: ROUND_ROBIN
+      load_assignment:
+        cluster_name: tasks_api_http
+        endpoints:
+          - lb_endpoints:
+              - endpoint:
+                  address:
+                    socket_address:
+                      address: tasks-api
+                      port_value: 5055
+
+    - name: tasks_frontend
+      type: STRICT_DNS
+      lb_policy: ROUND_ROBIN
+      load_assignment:
+        cluster_name: tasks_frontend
+        endpoints:
+          - lb_endpoints:
+              - endpoint:
+                  address:
+                    socket_address:
+                      address: tasks-frontend
+                      port_value: 3000

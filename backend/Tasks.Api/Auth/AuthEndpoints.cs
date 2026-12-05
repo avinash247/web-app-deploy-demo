@@ -12,7 +12,7 @@ public static class AuthEndpoints
 {
     public static IEndpointRouteBuilder MapAuthEndpoints(this IEndpointRouteBuilder endpoints)
     {
-        var group = endpoints.MapGroup("/auth").RequireCors("AllowFrontend");
+        var group = endpoints.MapGroup("/auth").WithTags("Auth").RequireCors("AllowFrontend");
 
         group.MapPost("/login", async (LoginRequest request, AuthUserStore userStore, HttpContext httpContext) =>
         {
@@ -49,7 +49,7 @@ public static class AuthEndpoints
                 new KeyValuePair<string, object?>("outcome", "success"));
 
             return Results.Ok(new AuthUserResponse(user.Username, user.Role));
-        });
+        }).RequireRateLimiting("auth-login");
 
         group.MapPost("/logout", async (HttpContext httpContext) =>
         {

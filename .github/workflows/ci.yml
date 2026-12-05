@@ -35,6 +35,9 @@ jobs:
         run: |
           git fetch --no-tags origin "${{ github.base_ref }}:refs/remotes/origin/${{ github.base_ref }}"
           npx --prefix frontend buf breaking --against ".git#ref=refs/remotes/origin/${{ github.base_ref }}"
+      - name: Validate Envoy API Gateway configuration
+        run: |
+          docker run --rm -v "$PWD/infra/envoy/envoy.yaml:/etc/envoy/envoy.yaml:ro" envoyproxy/envoy:v1.33-latest envoy --mode validate -c /etc/envoy/envoy.yaml
 
   backend-tests:
     name: Backend (.NET 10 Unit, Integration & Coverage)

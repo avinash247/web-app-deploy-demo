@@ -1,14 +1,17 @@
+using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.DataProtection.KeyManagement;
 using Microsoft.AspNetCore.DataProtection.StackExchangeRedis;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.AspNetCore.Server.Kestrel.Core;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Distributed;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Caching.StackExchangeRedis;
 using Microsoft.Extensions.Options;
+using Microsoft.OpenApi.Models;
 using OpenTelemetry.Metrics;
 using StackExchange.Redis;
 using Tasks.Api.Auth;
@@ -64,9 +67,14 @@ builder.Services.AddDbContext<TasksDbContext>((sp, options) =>
 builder.Services.AddSingleton(sp =>
 {
     var redisConn = sp.GetRequiredService<IConfiguration>().GetConnectionString("Redis");
-    return string.IsNullOrWhiteSpace(redisConn)
-        ? new RedisConnectionHolder(null)
-        : new RedisConnectionHolder(ConnectionMultiplexer.Connect(redisConn));
+    if (string.IsNullOrWhiteSpace(redisConn))
+    {
+        return new RedisConnectionHolder(null);
+    }
+
+    var options = ConfigurationOptions.Parse(redisConn);
+    options.AbortOnConnectFail = false;
+    return new RedisConnectionHolder(ConnectionMultiplexer.Connect(options));
 });
 
 builder.Services.AddSingleton<IDistributedCache>(sp =>
@@ -140,6 +148,22 @@ builder.Services.AddOptions<CookieAuthenticationOptions>(CookieAuthenticationDef
 
 builder.Services.AddAuthorization();
 
+var loginPermitLimit = builder.Configuration.GetValue("RateLimiting:LoginPermitPerMinute", 30);
+builder.Services.AddRateLimiter(options =>
+{
+    options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    options.AddPolicy("auth-login", httpContext =>
+    {
+        var ip = httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown";
+        return RateLimitPartition.GetFixedWindowLimiter(ip, _ => new FixedWindowRateLimiterOptions
+        {
+            PermitLimit = loginPermitLimit,
+            Window = TimeSpan.FromMinutes(1),
+            QueueLimit = 0
+        });
+    });
+});
+
 builder.Services.AddOpenTelemetry()
     .WithMetrics(metrics => metrics
         .AddAspNetCoreInstrumentation()
@@ -149,13 +173,30 @@ builder.Services.AddOpenTelemetry()
 builder.Services.AddGrpc(options =>
 {
     options.Interceptors.Add<ValidationLoggingInterceptor>();
-});
+}).AddJsonTranscoding();
 builder.Services.AddGrpcReflection();
+builder.Services.AddEndpointsApiExplorer();
+builder.Services.AddGrpcSwagger();
+builder.Services.AddSwaggerGen(options =>
+{
+    options.SwaggerDoc("v1", new OpenApiInfo
+    {
+        Title = "Tasks & Schedule Enterprise API",
+        Version = "v1",
+        Description = "gRPC + gRPC-Web + JSON-transcoded REST endpoints behind Envoy API Gateway."
+    });
+});
 
 var allowedOrigins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>();
 if (allowedOrigins is null || allowedOrigins.Length == 0)
 {
-    allowedOrigins = ["http://127.0.0.1:3000", "http://localhost:3000"];
+    allowedOrigins =
+    [
+        "http://127.0.0.1:3000",
+        "http://localhost:3000",
+        "http://127.0.0.1:8080",
+        "http://localhost:8080"
+    ];
 }
 
 builder.Services.AddCors(options =>
@@ -180,6 +221,38 @@ using (var scope = app.Services.CreateScope())
 
 app.UseRouting();
 app.UseCors("AllowFrontend");
+app.UseRateLimiter();
+
+var allowedOriginSet = new HashSet<string>(allowedOrigins, StringComparer.OrdinalIgnoreCase);
+app.Use(async (context, next) =>
+{
+    if ((HttpMethods.IsPost(context.Request.Method) ||
+         HttpMethods.IsPut(context.Request.Method) ||
+         HttpMethods.IsPatch(context.Request.Method) ||
+         HttpMethods.IsDelete(context.Request.Method)) &&
+        context.Request.Headers.TryGetValue("Origin", out var originValues))
+    {
+        var origin = originValues.FirstOrDefault();
+        if (!string.IsNullOrEmpty(origin) && !allowedOriginSet.Contains(origin))
+        {
+            context.Response.StatusCode = StatusCodes.Status403Forbidden;
+            return;
+        }
+    }
+
+    await next();
+});
+
+if (app.Configuration.GetValue("Swagger:Enabled", app.Environment.IsDevelopment()))
+{
+    app.UseSwagger();
+    app.UseSwaggerUI(options =>
+    {
+        options.SwaggerEndpoint("/swagger/v1/swagger.json", "Tasks & Schedule API v1");
+        options.RoutePrefix = "swagger";
+    });
+}
+
 app.UseAuthentication();
 app.UseAuthorization();
 app.UseGrpcWeb(new GrpcWebOptions { DefaultEnabled = true });

@@ -34,11 +34,20 @@ services:
         condition: service_healthy
     environment:
       ASPNETCORE_ENVIRONMENT: Production
+      Swagger__Enabled: "true"
+      Auth__Users__0__Username: "${DEMO_MEMBER_USER:-alice}"
+      Auth__Users__0__Password: "${DEMO_MEMBER_PASSWORD:-AlicePass123!}"
+      Auth__Users__0__Role: "Member"
+      Auth__Users__1__Username: "${DEMO_ADMIN_USER:-admin}"
+      Auth__Users__1__Password: "${DEMO_ADMIN_PASSWORD:-AdminPass123!}"
+      Auth__Users__1__Role: "Admin"
       ConnectionStrings__SqlServer: "Server=mssql,1433;Database=TasksDb;User Id=sa;Password=${MSSQL_SA_PASSWORD:-YourStrong@Passw0rd!};TrustServerCertificate=True;"
       ConnectionStrings__Redis: "redis:6379"
       AllowedHosts: "*"
       Cors__AllowedOrigins__0: "http://127.0.0.1:3000"
       Cors__AllowedOrigins__1: "http://localhost:3000"
+      Cors__AllowedOrigins__2: "http://127.0.0.1:8080"
+      Cors__AllowedOrigins__3: "http://localhost:8080"
     ports:
       - "5055:5055"
 
@@ -52,6 +61,17 @@ services:
       BACKEND_URL: "http://tasks-api:5055"
     ports:
       - "3000:3000"
+
+  envoy:
+    image: envoyproxy/envoy:v1.33-latest
+    depends_on:
+      - tasks-api
+      - tasks-frontend
+    volumes:
+      - ./envoy/envoy.yaml:/etc/envoy/envoy.yaml:ro
+    ports:
+      - "8080:8080"
+      - "9901:9901"
 
   prometheus:
     image: prom/prometheus:v3.2.1

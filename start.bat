@@ -64,6 +64,7 @@ echo ============================================================
 echo   Stack Started
 echo   - Frontend Web App : http://127.0.0.1:3000
 echo   - Backend API      : http://127.0.0.1:5055
+echo   - Swagger UI       : http://127.0.0.1:5055/swagger
 echo   - Health Readiness : http://127.0.0.1:5055/health/ready
 echo   - Prometheus /metrics : http://127.0.0.1:5055/metrics
 echo   - Demo Accounts    : alice / AlicePass123! ^(Member^)
@@ -104,6 +105,8 @@ if not "%COMPOSE_EXIT%"=="0" (
 echo.
 echo ============================================================
 echo   Private-Cloud Stack Started
+echo   - Envoy Gateway    : http://127.0.0.1:8080
+echo   - Swagger via Envoy: http://127.0.0.1:8080/swagger
 echo   - Frontend Web App : http://127.0.0.1:3000
 echo   - Backend API      : http://127.0.0.1:5055
 echo   - Prometheus       : http://127.0.0.1:9090

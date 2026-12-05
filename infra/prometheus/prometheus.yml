@@ -7,3 +7,8 @@ scrape_configs:
     metrics_path: "/metrics"
     static_configs:
       - targets: ["tasks-api:5055"]
+
+  - job_name: "envoy-gateway"
+    metrics_path: "/stats/prometheus"
+    static_configs:
+      - targets: ["envoy:9901"]
