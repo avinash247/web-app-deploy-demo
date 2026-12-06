@@ -218,14 +218,15 @@ test("Next.js Auth + Role Authorization + To-Do & Schedule CRUD flow", async ({ 
   }
 
   await page.goto("/");
-  await expect(page.getByRole("heading", { name: "Enterprise Task Board" })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Sign in to Task Board" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Nudge", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Sign in to Nudge" })).toBeVisible();
 
-  // 1. Sign in as Member (alice) via quick-fill chip — creates To-Do, cannot delete
+  // 1. Sign in as Member (alice) via quick-fill chip — lands on Dashboard, creates To-Do via Drawer
   await page.getByRole("button", { name: "Member (alice)" }).click();
   await page.getByRole("button", { name: "Sign In" }).click();
 
   await expect(page.getByText("Signed in as alice (Member)")).toBeVisible();
+  await expect(page.getByLabel("Dashboard overview")).toBeVisible();
 
   if (isRealBackend) {
     const cookies = await context.cookies();
@@ -236,31 +237,47 @@ test("Next.js Auth + Role Authorization + To-Do & Schedule CRUD flow", async ({ 
 
   const memberTitle = `Member Task ${Date.now()}`;
   await page.getByRole("button", { name: "New Task" }).click();
-  await page.getByLabel("New task title").fill(memberTitle);
-  await page.getByRole("button", { name: "Add Task" }).click();
+  const memberDialog = page.getByRole("dialog");
+  await memberDialog.getByLabel("New task title").fill(memberTitle);
+  await memberDialog.getByRole("button", { name: "Add Task" }).click();
+
+  const nav = page.getByRole("navigation", { name: "Workspace navigation" });
+
+  await nav.getByRole("button", { name: "Tasks", exact: true }).click();
   await expect(page.getByText(memberTitle)).toBeVisible();
   await expect(page.getByLabel(`Delete ${memberTitle}`)).toHaveCount(0);
 
   await page.getByRole("button", { name: "Sign Out" }).click();
-  await expect(page.getByRole("heading", { name: "Sign in to Task Board" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Sign in to Nudge" })).toBeVisible();
 
-  // 2. Sign in as Admin — full To-Do + Schedule & Events CRUD
+  // 2. Sign in as Admin — Dashboard, Profile Management, Tasks & Events Drawers, Unified Search
   await page.getByLabel("Username").fill("admin");
   await page.getByLabel("Password").fill("AdminPass123!");
   await page.getByRole("button", { name: "Sign In" }).click();
 
   await expect(page.getByText("Signed in as admin (Admin)")).toBeVisible();
+  await expect(page.getByLabel("Dashboard overview")).toBeVisible();
 
+  // Verify Profile Management nav view
+  await nav.getByRole("button", { name: "Profile", exact: true }).click();
+  await page.getByLabel("Display name").fill("Admin Lead");
+  await page.getByRole("button", { name: "Save Profile" }).click();
+  await expect(page.getByRole("heading", { name: "Hello, Admin Lead" })).toBeVisible();
+  await page.getByRole("button", { name: "Reset Defaults" }).click();
+
+  // Switch to Tasks nav page & exercise Create/View Drawers + Delete
+  await nav.getByRole("button", { name: "Tasks", exact: true }).click();
   const adminTitle = `Admin E2E Task ${Date.now()}`;
   await page.getByRole("button", { name: "New Task" }).click();
-  await page.getByLabel("New task title").fill(adminTitle);
-  await page.getByLabel("Task priority").selectOption(String(TaskPriority.HIGH));
-  await page.getByRole("button", { name: "Add Task" }).click();
+  const taskDialog = page.getByRole("dialog");
+  await taskDialog.getByLabel("New task title").fill(adminTitle);
+  await taskDialog.getByLabel("Task priority").selectOption(String(TaskPriority.HIGH));
+  await taskDialog.getByRole("button", { name: "Add Task" }).click();
   await expect(page.getByText(adminTitle)).toBeVisible();
 
   await page.getByLabel(`View task ${adminTitle}`).click();
-  await expect(page.getByRole("heading", { name: "Task Details" })).toBeVisible();
-  await page.getByRole("button", { name: "← Back to tasks" }).click();
+  await expect(page.getByRole("dialog").getByRole("heading", { name: "Task Details" })).toBeVisible();
+  await page.getByRole("button", { name: "Close drawer" }).click();
 
   const toggle = page.getByLabel(`Toggle ${adminTitle}`);
   await toggle.click();
@@ -272,13 +289,14 @@ test("Next.js Auth + Role Authorization + To-Do & Schedule CRUD flow", async ({ 
   await page.getByLabel(`Delete ${memberTitle}`).click();
   await expect(page.getByText(memberTitle)).not.toBeVisible();
 
-  // Switch to Schedule & Events via cross-tab link
-  await page.getByRole("button", { name: "View in schedule →" }).click();
+  // Switch to Events nav page & exercise Create/Search/View/Edit Drawers + Delete
+  await nav.getByRole("button", { name: "Events", exact: true }).click();
   const eventTitle = `E2E Architecture Sync ${Date.now()}`;
   await page.getByRole("button", { name: "New Event" }).click();
-  await page.getByLabel("Event title").fill(eventTitle);
-  await page.getByLabel("Event location").fill("Room 101");
-  await page.getByRole("button", { name: "Schedule Event" }).click();
+  const evtDialog = page.getByRole("dialog");
+  await evtDialog.getByLabel("Event title").fill(eventTitle);
+  await evtDialog.getByLabel("Event location").fill("Room 101");
+  await evtDialog.getByRole("button", { name: "Schedule Event" }).click();
 
   await expect(page.getByText(eventTitle)).toBeVisible();
   await expect(page.getByText("Room 101")).toBeVisible();
@@ -287,13 +305,13 @@ test("Next.js Auth + Role Authorization + To-Do & Schedule CRUD flow", async ({ 
   await page.getByLabel("Search tasks and events").fill(eventTitle);
   await expect(page.getByLabel("Unified search results")).toBeVisible();
   await page.getByLabel(`View event ${eventTitle}`).click();
-  await expect(page.getByRole("heading", { name: "Event Details" })).toBeVisible();
+  await expect(page.getByRole("dialog").getByRole("heading", { name: "Event Details" })).toBeVisible();
 
-  await page.getByRole("button", { name: "Edit Event" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Edit Event" }).click();
   const updatedEventTitle = `${eventTitle} Updated`;
-  await page.getByLabel("Event title").fill(updatedEventTitle);
-  await page.getByRole("button", { name: "Save Event" }).click();
-  await page.getByRole("button", { name: "Clear" }).click();
+  await page.getByRole("dialog").getByLabel("Event title").fill(updatedEventTitle);
+  await page.getByRole("dialog").getByRole("button", { name: "Save Event" }).click();
+  await page.getByRole("button", { name: "Clear", exact: true }).click();
   await expect(page.getByText(updatedEventTitle)).toBeVisible();
 
   await page.getByLabel(`Delete event ${updatedEventTitle}`).click();

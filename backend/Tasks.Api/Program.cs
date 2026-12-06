@@ -181,9 +181,9 @@ builder.Services.AddSwaggerGen(options =>
 {
     options.SwaggerDoc("v1", new OpenApiInfo
     {
-        Title = "Tasks & Schedule Enterprise API",
+        Title = "Nudge API (task-event-manager-flow)",
         Version = "v1",
-        Description = "gRPC + gRPC-Web + JSON-transcoded REST endpoints behind Envoy API Gateway."
+        Description = "Nudge (task-event-manager-flow) gRPC + gRPC-Web + JSON-transcoded REST endpoints behind Envoy API Gateway."
     });
 });
 
@@ -248,7 +248,7 @@ if (app.Configuration.GetValue("Swagger:Enabled", app.Environment.IsDevelopment(
     app.UseSwagger();
     app.UseSwaggerUI(options =>
     {
-        options.SwaggerEndpoint("/swagger/v1/swagger.json", "Tasks & Schedule API v1");
+        options.SwaggerEndpoint("/swagger/v1/swagger.json", "Nudge API v1");
         options.RoutePrefix = "swagger";
     });
 }

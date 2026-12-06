@@ -14,10 +14,10 @@ export default function HomePage() {
             margin: 0,
           }}
         >
-          Next.js 16 · .NET 10 gRPC-Web · Envoy Gateway
+          task-event-manager-flow · Next.js 16 · .NET 10 gRPC-Web · Envoy Gateway
         </p>
         <h1 style={{ fontSize: "2rem", margin: "0.3rem 0 0.45rem", letterSpacing: "-0.02em" }}>
-          Enterprise Task Board
+          Nudge
         </h1>
         <p style={{ color: "#cbd5e1", margin: 0, fontSize: "0.95rem" }}>
           Plan To-Dos, track daily progress, and manage scheduled events with zero-drift Protobuf contracts.

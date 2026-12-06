@@ -47,7 +47,7 @@ export function SignInForm({ initialError = null, onSignedIn }: SignInFormProps)
 
   return (
     <section aria-label="Sign in" className={styles.authCard}>
-      <h2 style={{ margin: "0 0 0.45rem", fontSize: "1.35rem" }}>Sign in to Task Board</h2>
+      <h2 style={{ margin: "0 0 0.45rem", fontSize: "1.35rem" }}>Sign in to Nudge</h2>
       <p className={styles.muted} style={{ margin: "0 0 1.15rem" }}>
         Protected by HttpOnly cookie authentication and role-based gRPC authorization.
       </p>
