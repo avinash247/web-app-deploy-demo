@@ -14,11 +14,18 @@ interface TaskBoardProps {
   eventClient?: EventServiceClient;
 }
 
+export interface WorkspaceTaskStats {
+  total: number;
+  completed: number;
+}
+
 export function TaskBoard({ client, eventClient }: TaskBoardProps) {
   const [user, setUser] = useState<AuthUser | null>(null);
   const [authChecking, setAuthChecking] = useState(true);
   const [authMessage, setAuthMessage] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<"tasks" | "schedule">("tasks");
+  const [taskStats, setTaskStats] = useState<WorkspaceTaskStats>({ total: 0, completed: 0 });
+  const [, setScheduledCount] = useState<number>(0);
 
   useEffect(() => {
     let cancelled = false;
@@ -55,6 +62,8 @@ export function TaskBoard({ client, eventClient }: TaskBoardProps) {
       await logoutSession();
       setUser(null);
       setAuthMessage(null);
+      setTaskStats({ total: 0, completed: 0 });
+      setScheduledCount(0);
     } catch (err) {
       setAuthMessage(getErrorMessage(err, "Failed to sign out"));
     }
@@ -82,15 +91,68 @@ export function TaskBoard({ client, eventClient }: TaskBoardProps) {
     );
   }
 
+  const completionPct =
+    taskStats.total > 0 ? Math.round((taskStats.completed / taskStats.total) * 100) : 0;
+  const ringRadius = 15;
+  const ringCircumference = 2 * Math.PI * ringRadius;
+  const ringOffset = ringCircumference * (1 - completionPct / 100);
+  const avatarInitial = user.username.slice(0, 1).toUpperCase();
+
   return (
     <section aria-label="Task board" className={styles.card}>
-      <div className={styles.headerBar}>
-        <span className={styles.userText}>
-          Signed in as <strong>{user.username}</strong> ({user.role})
-        </span>
-        <button type="button" onClick={() => void handleSignOut()} className={styles.secondaryButton}>
-          Sign Out
-        </button>
+      <div className={styles.heroBanner}>
+        <div className={styles.heroIdentity}>
+          <span className={styles.avatar} aria-hidden="true">
+            {avatarInitial}
+          </span>
+          <div>
+            <h2 className={styles.heroGreeting}>Hello, {user.username}</h2>
+            <span className={styles.userText}>
+              Signed in as <strong>{user.username}</strong> ({user.role})
+            </span>
+          </div>
+        </div>
+
+        <div className={styles.heroActions}>
+          <div className={styles.heroProgressWrap} aria-label="Task completion progress">
+            <svg width="38" height="38" viewBox="0 0 38 38" aria-hidden="true">
+              <circle
+                cx="19"
+                cy="19"
+                r={ringRadius}
+                fill="none"
+                stroke="rgba(255,255,255,0.22)"
+                strokeWidth="4"
+              />
+              <circle
+                cx="19"
+                cy="19"
+                r={ringRadius}
+                fill="none"
+                stroke="#38bdf8"
+                strokeWidth="4"
+                strokeLinecap="round"
+                strokeDasharray={ringCircumference}
+                strokeDashoffset={ringOffset}
+                transform="rotate(-90 19 19)"
+              />
+            </svg>
+            <div className={styles.heroProgressLabel}>
+              <span>{taskStats.total > 0 ? "You are on track" : "Ready to plan"}</span>
+              <span className={styles.heroProgressValue}>
+                {completionPct}% ({taskStats.completed}/{taskStats.total})
+              </span>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => void handleSignOut()}
+            className={styles.headerSignOutButton}
+          >
+            Sign Out
+          </button>
+        </div>
       </div>
 
       {authMessage && (
@@ -121,9 +183,21 @@ export function TaskBoard({ client, eventClient }: TaskBoardProps) {
       </div>
 
       {activeTab === "schedule" ? (
-        <SchedulePanel user={user} client={eventClient} onSessionExpired={handleSessionExpired} />
+        <SchedulePanel
+          user={user}
+          client={eventClient}
+          onSessionExpired={handleSessionExpired}
+          onEventsCountChange={setScheduledCount}
+          onSwitchToTasks={() => setActiveTab("tasks")}
+        />
       ) : (
-        <TodoPanel user={user} client={client} onSessionExpired={handleSessionExpired} />
+        <TodoPanel
+          user={user}
+          client={client}
+          onSessionExpired={handleSessionExpired}
+          onStatsChange={setTaskStats}
+          onSwitchToSchedule={() => setActiveTab("schedule")}
+        />
       )}
     </section>
   );

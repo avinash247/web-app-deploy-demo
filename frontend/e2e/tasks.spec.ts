@@ -221,9 +221,8 @@ test("Next.js Auth + Role Authorization + To-Do & Schedule CRUD flow", async ({ 
   await expect(page.getByRole("heading", { name: "Enterprise Task Board" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Sign in to Task Board" })).toBeVisible();
 
-  // 1. Sign in as Member (alice) — creates To-Do, cannot delete
-  await page.getByLabel("Username").fill("alice");
-  await page.getByLabel("Password").fill("AlicePass123!");
+  // 1. Sign in as Member (alice) via quick-fill chip — creates To-Do, cannot delete
+  await page.getByRole("button", { name: "Member (alice)" }).click();
   await page.getByRole("button", { name: "Sign In" }).click();
 
   await expect(page.getByText("Signed in as alice (Member)")).toBeVisible();
@@ -267,8 +266,8 @@ test("Next.js Auth + Role Authorization + To-Do & Schedule CRUD flow", async ({ 
   await page.getByLabel(`Delete ${memberTitle}`).click();
   await expect(page.getByText(memberTitle)).not.toBeVisible();
 
-  // Switch to Schedule & Events tab
-  await page.getByRole("tab", { name: "Schedule & Events" }).click();
+  // Switch to Schedule & Events via cross-tab link
+  await page.getByRole("button", { name: "View in schedule →" }).click();
   const eventTitle = `E2E Architecture Sync ${Date.now()}`;
   await page.getByLabel("Event title").fill(eventTitle);
   await page.getByLabel("Event location").fill("Room 101");

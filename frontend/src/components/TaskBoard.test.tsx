@@ -241,4 +241,93 @@ describe("TaskBoard (Vitest + RTL + MSW Auth, To-Do & Schedule gRPC-Web)", () =>
     await user.click(screen.getByRole("button", { name: "Sign Out" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("Sign out failed (500)");
   });
+
+  it("supports quick-fill sign-in, password toggle, focus category cards, due shortcuts, and cross-tab navigation", async () => {
+    const user = userEvent.setup();
+    const tomorrow = new Date();
+    tomorrow.setDate(tomorrow.getDate() + 1);
+    const tomorrowIso = tomorrow.toISOString();
+
+    resetMockSession(null);
+    resetMockTasks([
+      {
+        id: "cat-1",
+        title: "Critical deployment check",
+        completed: false,
+        ownerId: "admin",
+        priority: TaskPriority.HIGH,
+        dueAtUtc: tomorrowIso,
+      },
+      {
+        id: "cat-2",
+        title: "Completed cleanup",
+        completed: true,
+        ownerId: "admin",
+        priority: TaskPriority.LOW,
+      },
+    ]);
+    resetMockEvents([]);
+
+    render(<TaskBoard />);
+    await screen.findByRole("heading", { name: "Sign in to Task Board" });
+
+    // Quick-fill Admin demo account and toggle password visibility
+    await user.click(screen.getByRole("button", { name: "Admin (admin)" }));
+    const passwordInput = screen.getByLabelText("Password");
+    expect(passwordInput).toHaveAttribute("type", "password");
+    await user.click(screen.getByRole("button", { name: "Show secret" }));
+    expect(passwordInput).toHaveAttribute("type", "text");
+    await user.click(screen.getByRole("button", { name: "Hide secret" }));
+    expect(passwordInput).toHaveAttribute("type", "password");
+
+    await user.click(screen.getByRole("button", { name: "Sign In" }));
+    expect(await screen.findByRole("heading", { name: "Hello, admin" })).toBeInTheDocument();
+    expect(await screen.findByText("50% (1/2)")).toBeInTheDocument();
+
+    // Quick-add priority "+" button focuses input and sets priority
+    await user.click(screen.getByRole("button", { name: "Quick add High Focus task" }));
+    expect(screen.getByLabelText("Task priority")).toHaveValue(String(TaskPriority.HIGH));
+
+    // Quick due-date shortcuts + create feedback dismiss
+    await user.click(screen.getByRole("button", { name: "Tomorrow" }));
+    await user.type(screen.getByLabelText("New task title"), "Urgent verification");
+    await user.click(screen.getByRole("button", { name: "Add Task" }));
+    expect(await screen.findByRole("status")).toHaveTextContent("Task added.");
+    await user.click(screen.getByRole("button", { name: "Dismiss notification" }));
+    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+
+    // Status chips: Active only & Due soon & Category filter + Reset filters empty state
+    await user.click(screen.getByRole("button", { name: "Active only" }));
+    await waitFor(() => {
+      expect(screen.queryByText("Completed cleanup")).not.toBeInTheDocument();
+    });
+    await user.click(screen.getByRole("button", { name: "Due soon" }));
+    expect(screen.getByText("Critical deployment check")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: /^High Focus/ }));
+    await user.click(screen.getByRole("button", { name: /^Low Backlog/ }));
+    expect(await screen.findByText("No tasks match the current filters.")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Reset filters" }));
+    expect(await screen.findByText("Completed cleanup")).toBeInTheDocument();
+
+    // Cross-tab navigation -> Schedule & Events, day strip filter, quick slots, and back to tasks
+    await user.click(screen.getByRole("button", { name: "View in schedule →" }));
+    expect(await screen.findByText("Weekly Schedule")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Tomorrow 9 AM" }));
+    await user.click(screen.getByRole("button", { name: "30m" }));
+    await user.type(screen.getByLabelText("Event title"), "Morning Standup");
+    await user.click(screen.getByRole("button", { name: "Schedule Event" }));
+    expect(await screen.findByRole("status")).toHaveTextContent("Event scheduled.");
+    await user.click(screen.getByRole("button", { name: "Dismiss schedule notification" }));
+
+    const dayButtons = screen.getAllByRole("button", { name: /^Filter schedule / });
+    await user.click(dayButtons[0]);
+    expect(await screen.findByText(/No events scheduled for/)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Show all dates" }));
+    expect(await screen.findByText("Morning Standup")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "← Back to tasks" }));
+    expect(await screen.findByText("Focus Categories")).toBeInTheDocument();
+  });
 });
