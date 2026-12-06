@@ -2,7 +2,7 @@
 
 import { useState, type FormEvent } from "react";
 import { TaskPriority, type TaskItem } from "@/gen/tasks/v1/tasks_pb";
-import { EyeIcon, PlusIcon, TaskIcon, TrashIcon } from "./Icons";
+import { ArchiveIcon, EyeIcon, HistoryIcon, PlusIcon, RestoreIcon, TaskIcon, TrashIcon } from "./Icons";
 import styles from "./Workspace.module.css";
 
 export type TaskStatusFilter = "all" | "active" | "due-soon";
@@ -63,7 +63,9 @@ interface TodoPanelProps {
   onOpenCreate: (presetPriority?: TaskPriority) => void;
   onOpenView: (task: TaskItem) => void;
   onToggleTask: (id: string) => void;
+  onArchiveTask: (id: string) => void;
   onDeleteTask: (id: string) => void;
+  onOpenArchive: () => void;
   onSwitchToSchedule: () => void;
 }
 
@@ -86,7 +88,9 @@ export function TodoPanel({
   onOpenCreate,
   onOpenView,
   onToggleTask,
+  onArchiveTask,
   onDeleteTask,
+  onOpenArchive,
   onSwitchToSchedule,
 }: TodoPanelProps) {
   const [nowMs] = useState<number>(() => Date.now());
@@ -129,6 +133,14 @@ export function TodoPanel({
           </span>
         </div>
         <div className={styles.row} style={{ alignItems: "center" }}>
+          <button
+            type="button"
+            onClick={onOpenArchive}
+            className={`${styles.secondaryButton} ${styles.inlineIconButton}`}
+          >
+            <HistoryIcon />
+            <span>History (2 mo)</span>
+          </button>
           <button type="button" onClick={onSwitchToSchedule} className={styles.linkButton}>
             View in schedule →
           </button>
@@ -301,6 +313,15 @@ export function TodoPanel({
                     <EyeIcon />
                     <span>View</span>
                   </button>
+                  <button
+                    type="button"
+                    onClick={() => onArchiveTask(task.id)}
+                    aria-label={`Archive ${task.title}`}
+                    className={`${styles.secondaryButton} ${styles.inlineIconButton}`}
+                  >
+                    <ArchiveIcon />
+                    <span>Archive</span>
+                  </button>
                   {userRole === "Admin" && (
                     <button
                       type="button"
@@ -434,10 +455,19 @@ interface TaskDetailViewProps {
   task: TaskItem;
   userRole: string;
   onToggle: (id: string) => void;
+  onArchiveToggle: (id: string, archived: boolean) => void;
   onDelete: (id: string) => void;
 }
 
-export function TaskDetailView({ task, userRole, onToggle, onDelete }: TaskDetailViewProps) {
+export function TaskDetailView({
+  task,
+  userRole,
+  onToggle,
+  onArchiveToggle,
+  onDelete,
+}: TaskDetailViewProps) {
+  const isArchived = Boolean(task.archivedAtUtc);
+
   return (
     <div className={styles.viewCard}>
       <div className={styles.row} style={{ alignItems: "center", justifyContent: "space-between" }}>
@@ -469,6 +499,14 @@ export function TaskDetailView({ task, userRole, onToggle, onDelete }: TaskDetai
       <div className={styles.row} style={{ justifyContent: "flex-end" }}>
         <button type="button" onClick={() => onToggle(task.id)} className={styles.primaryButton}>
           {task.completed ? "Mark Active" : "Mark Completed"}
+        </button>
+        <button
+          type="button"
+          onClick={() => onArchiveToggle(task.id, !isArchived)}
+          className={`${styles.secondaryButton} ${styles.inlineIconButton}`}
+        >
+          {isArchived ? <RestoreIcon /> : <ArchiveIcon />}
+          <span>{isArchived ? "Restore Task" : "Archive Task"}</span>
         </button>
         {userRole === "Admin" && (
           <button type="button" onClick={() => onDelete(task.id)} className={styles.dangerButton}>

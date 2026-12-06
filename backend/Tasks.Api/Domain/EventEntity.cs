@@ -10,4 +10,5 @@ public sealed class EventEntity
     public string Location { get; set; } = string.Empty;
     public string OwnerId { get; init; } = string.Empty;
     public DateTimeOffset CreatedAtUtc { get; init; }
+    public DateTimeOffset? ArchivedAtUtc { get; set; }
 }

@@ -12,12 +12,44 @@ public sealed class EfTaskRepository(TasksDbContext dbContext) : ITaskRepository
         string? ownerIdFilter = null,
         string? search = null,
         int? priorityFilter = null,
+        bool includeArchived = false,
+        bool archivedOnly = false,
+        DateTimeOffset? fromUtc = null,
+        DateTimeOffset? toUtc = null,
         CancellationToken cancellationToken = default)
     {
         var query = dbContext.Tasks.AsNoTracking();
         if (!string.IsNullOrWhiteSpace(ownerIdFilter))
         {
             query = query.Where(t => t.OwnerId == ownerIdFilter);
+        }
+
+        if (archivedOnly)
+        {
+            query = query.Where(t => t.ArchivedAtUtc != null);
+            if (fromUtc.HasValue)
+            {
+                query = query.Where(t => t.ArchivedAtUtc >= fromUtc.Value);
+            }
+            if (toUtc.HasValue)
+            {
+                query = query.Where(t => t.ArchivedAtUtc <= toUtc.Value);
+            }
+        }
+        else
+        {
+            if (!includeArchived)
+            {
+                query = query.Where(t => t.ArchivedAtUtc == null);
+            }
+            if (fromUtc.HasValue)
+            {
+                query = query.Where(t => t.CreatedAtUtc >= fromUtc.Value);
+            }
+            if (toUtc.HasValue)
+            {
+                query = query.Where(t => t.CreatedAtUtc <= toUtc.Value);
+            }
         }
 
         if (!includeCompleted)
@@ -36,8 +68,11 @@ public sealed class EfTaskRepository(TasksDbContext dbContext) : ITaskRepository
             query = query.Where(t => t.Title.ToLower().Contains(lowered));
         }
 
-        return await query
-            .OrderByDescending(t => t.CreatedAtUtc)
+        var ordered = archivedOnly
+            ? query.OrderByDescending(t => t.ArchivedAtUtc)
+            : query.OrderByDescending(t => t.CreatedAtUtc);
+
+        return await ordered
             .Take(MaxPageSize)
             .ToListAsync(cancellationToken);
     }

@@ -271,4 +271,53 @@ public sealed class TaskGrpcIntegrationTests : IClassFixture<TasksApiWebAppFacto
         var untrustedResp = await httpClient.SendAsync(untrustedReq);
         untrustedResp.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
     }
+
+    [Fact]
+    public async Task ArchiveAndRestoreTask_RespectsTwoMonthHistoryWindow()
+    {
+        var (_, client) = await CreateAuthenticatedPairAsync("alice", "AlicePass123!");
+        var created = await client.CreateTaskAsync(new CreateTaskRequest
+        {
+            Title = "Archive Candidate Task",
+            Priority = TaskPriority.High
+        });
+
+        var archived = await client.ArchiveTaskAsync(new ArchiveTaskRequest
+        {
+            Id = created.Task.Id,
+            Archived = true
+        });
+        archived.Task.ArchivedAtUtc.ShouldNotBeNullOrWhiteSpace();
+
+        var activeList = await client.ListTasksAsync(new ListTasksRequest { IncludeCompleted = true });
+        activeList.Tasks.ShouldNotContain(t => t.Id == created.Task.Id);
+
+        var historyList = await client.ListTasksAsync(new ListTasksRequest
+        {
+            IncludeCompleted = true,
+            ArchivedOnly = true
+        });
+        historyList.Tasks.ShouldContain(t => t.Id == created.Task.Id);
+
+        var futureWindowStart = DateTimeOffset.UtcNow.AddDays(5).ToString("O");
+        var futureWindowEnd = DateTimeOffset.UtcNow.AddDays(10).ToString("O");
+        var outsideWindow = await client.ListTasksAsync(new ListTasksRequest
+        {
+            IncludeCompleted = true,
+            ArchivedOnly = true,
+            FromUtc = futureWindowStart,
+            ToUtc = futureWindowEnd
+        });
+        outsideWindow.Tasks.ShouldNotContain(t => t.Id == created.Task.Id);
+
+        var restored = await client.ArchiveTaskAsync(new ArchiveTaskRequest
+        {
+            Id = created.Task.Id,
+            Archived = false
+        });
+        restored.Task.ArchivedAtUtc.ShouldBeEmpty();
+
+        var activeAfterRestore = await client.ListTasksAsync(new ListTasksRequest { IncludeCompleted = true });
+        activeAfterRestore.Tasks.ShouldContain(t => t.Id == created.Task.Id);
+    }
 }

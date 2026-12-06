@@ -7,12 +7,15 @@ public sealed class EventManager(IEventRepository repository, TimeProvider timeP
     public const int MaxTitleLength = 120;
     public const int MaxDescriptionLength = 500;
     public const int MaxLocationLength = 120;
+    public const int DefaultArchiveHistoryMonths = 2;
 
     public Task<IReadOnlyList<EventEntity>> ListAsync(
         string? fromUtcRaw,
         string? toUtcRaw,
         string userId,
         bool isAdmin,
+        bool includeArchived = false,
+        bool archivedOnly = false,
         CancellationToken cancellationToken = default)
     {
         if (string.IsNullOrWhiteSpace(userId))
@@ -28,8 +31,15 @@ public sealed class EventManager(IEventRepository repository, TimeProvider timeP
             throw new ArgumentException("End filter must be on or after start filter.", nameof(toUtcRaw));
         }
 
+        if (archivedOnly && !fromUtc.HasValue && !toUtc.HasValue)
+        {
+            var now = timeProvider.GetUtcNow();
+            toUtc = now;
+            fromUtc = now.AddMonths(-DefaultArchiveHistoryMonths);
+        }
+
         var ownerFilter = isAdmin ? null : userId;
-        return repository.ListAsync(fromUtc, toUtc, ownerFilter, cancellationToken);
+        return repository.ListAsync(fromUtc, toUtc, ownerFilter, includeArchived, archivedOnly, cancellationToken);
     }
 
     public async Task<EventEntity> CreateAsync(
@@ -97,6 +107,30 @@ public sealed class EventManager(IEventRepository repository, TimeProvider timeP
         existing.StartAtUtc = startAtUtc;
         existing.EndAtUtc = endAtUtc;
 
+        return await repository.UpdateAsync(existing, cancellationToken);
+    }
+
+    public async Task<EventEntity> SetArchivedAsync(
+        string id,
+        bool archived,
+        string userId,
+        bool isAdmin,
+        CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(id))
+        {
+            throw new ArgumentException("Event ID cannot be empty.", nameof(id));
+        }
+
+        var existing = await repository.GetByIdAsync(id, cancellationToken)
+            ?? throw new KeyNotFoundException($"Event '{id}' was not found.");
+
+        if (!isAdmin && !string.Equals(existing.OwnerId, userId, StringComparison.OrdinalIgnoreCase))
+        {
+            throw new UnauthorizedAccessException("You do not have permission to modify this event.");
+        }
+
+        existing.ArchivedAtUtc = archived ? timeProvider.GetUtcNow() : null;
         return await repository.UpdateAsync(existing, cancellationToken);
     }
 

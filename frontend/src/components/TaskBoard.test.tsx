@@ -528,4 +528,98 @@ describe("TaskBoard (Dashboard Nav, Drawers, Profile & Unified Search)", () => {
     render(<TaskBoard />);
     expect(await screen.findByLabelText("To-Do tasks")).toBeInTheDocument();
   });
+
+  it("archives and restores tasks and events across the 2-month History view", async () => {
+    const user = userEvent.setup();
+    const olderArchivedIso = new Date(Date.now() - 45 * 24 * 60 * 60 * 1000).toISOString();
+    resetMockSession({ username: "alice", role: "Member" });
+    resetMockTasks([
+      {
+        id: "arch-t1",
+        title: "Active Q4 checklist",
+        completed: true,
+        ownerId: "alice",
+        priority: TaskPriority.HIGH,
+      },
+      {
+        id: "arch-t2",
+        title: "Old October sprint item",
+        completed: true,
+        ownerId: "alice",
+        priority: TaskPriority.LOW,
+        archivedAtUtc: olderArchivedIso,
+      },
+    ]);
+    resetMockEvents([
+      {
+        id: "arch-e1",
+        title: "Retrospective session",
+        description: "End of milestone review",
+        location: "Room 3B",
+        startAtUtc: "2026-12-06T09:00:00Z",
+        endAtUtc: "2026-12-06T10:00:00Z",
+        ownerId: "alice",
+      },
+    ]);
+
+    render(<TaskBoard />);
+
+    // Archive task from Tasks page
+    await user.click(await screen.findByRole("button", { name: "Tasks" }));
+    expect(await screen.findByText("Active Q4 checklist")).toBeInTheDocument();
+    expect(screen.queryByText("Old October sprint item")).not.toBeInTheDocument();
+
+    await user.click(screen.getByLabelText("Archive Active Q4 checklist"));
+    await waitFor(() => {
+      expect(screen.queryByText("Active Q4 checklist")).not.toBeInTheDocument();
+    });
+
+    // Archive event from Events page
+    await user.click(screen.getByRole("button", { name: "Events" }));
+    expect(await screen.findByText("Retrospective session")).toBeInTheDocument();
+    await user.click(screen.getByLabelText("Archive event Retrospective session"));
+    await waitFor(() => {
+      expect(screen.queryByText("Retrospective session")).not.toBeInTheDocument();
+    });
+
+    // Open 2-Month Archive History view
+    await user.click(screen.getByRole("button", { name: "History (2 mo)" }));
+    expect(await screen.findByLabelText("Archive history")).toBeInTheDocument();
+    expect(await screen.findByText("Active Q4 checklist")).toBeInTheDocument();
+    expect(screen.getByText("Old October sprint item")).toBeInTheDocument();
+    expect(screen.getByText("Retrospective session")).toBeInTheDocument();
+
+    // Filter to Last 7 Days drops 45-day-old item, keeps newly archived items
+    await user.click(screen.getByRole("button", { name: "Last 7 Days" }));
+    await waitFor(() => {
+      expect(screen.queryByText("Old October sprint item")).not.toBeInTheDocument();
+    });
+    expect(screen.getByText("Active Q4 checklist")).toBeInTheDocument();
+
+    // Switch back to Last 2 Months and test Type + keyword filters
+    await user.click(screen.getByRole("button", { name: "Last 2 Months" }));
+    expect(await screen.findByText("Old October sprint item")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: /^Tasks \(/ }));
+    expect(screen.queryByText("Retrospective session")).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: /^Events \(/ }));
+    expect(await screen.findByText("Retrospective session")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: /^All \(/ }));
+
+    // View archived task inside Drawer and restore both task & event
+    await user.click(screen.getByLabelText("View archived task Active Q4 checklist"));
+    const drawer = await screen.findByRole("dialog");
+    await user.click(within(drawer).getByRole("button", { name: "Restore Task" }));
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    });
+
+    await user.click(screen.getByLabelText("Restore event Retrospective session"));
+    await waitFor(() => {
+      expect(screen.queryByText("Retrospective session")).not.toBeInTheDocument();
+    });
+
+    // Back button returns to Events list where restored event reappears
+    await user.click(screen.getByRole("button", { name: "← Back" }));
+    expect(await screen.findByText("Retrospective session")).toBeInTheDocument();
+  }, 15_000);
 });

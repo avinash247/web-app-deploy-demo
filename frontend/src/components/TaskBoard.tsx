@@ -17,6 +17,7 @@ import {
   type NavView,
   type UserProfilePreferences,
 } from "@/lib/profilePreferences";
+import { ArchivePanel, type ArchiveWindowPreset } from "./ArchivePanel";
 import { DashboardView } from "./DashboardView";
 import { Drawer } from "./Drawer";
 import {
@@ -69,7 +70,8 @@ export function TaskBoard({ client, eventClient }: TaskBoardProps) {
   const [user, setUser] = useState<AuthUser | null>(null);
   const [authChecking, setAuthChecking] = useState(true);
   const [authMessage, setAuthMessage] = useState<string | null>(null);
-  const [activeView, setActiveView] = useState<NavView>("dashboard");
+  const [activeView, setActiveView] = useState<NavView | "archive">("dashboard");
+  const [returnFromArchiveView, setReturnFromArchiveView] = useState<NavView>("tasks");
   const [profilePrefs, setProfilePrefs] = useState<UserProfilePreferences | null>(null);
 
   const [searchInput, setSearchInput] = useState("");
@@ -89,6 +91,13 @@ export function TaskBoard({ client, eventClient }: TaskBoardProps) {
   const [eventsError, setEventsError] = useState<string | null>(null);
   const [eventFeedback, setEventFeedback] = useState<string | null>(null);
   const [selectedDay, setSelectedDay] = useState<string | null>(null);
+
+  const [archiveWindow, setArchiveWindow] = useState<ArchiveWindowPreset>("2m");
+  const [archivedTasks, setArchivedTasks] = useState<TaskItem[]>([]);
+  const [archivedEvents, setArchivedEvents] = useState<EventItem[]>([]);
+  const [archiveLoading, setArchiveLoading] = useState(false);
+  const [archiveError, setArchiveError] = useState<string | null>(null);
+  const [archiveFeedback, setArchiveFeedback] = useState<string | null>(null);
 
   const [drawer, setDrawer] = useState<DrawerState>({ kind: "closed" });
   const [drawerSubmitting, setDrawerSubmitting] = useState(false);
@@ -143,6 +152,60 @@ export function TaskBoard({ client, eventClient }: TaskBoardProps) {
     setDrawer({ kind: "closed" });
     setAuthMessage("Your session expired. Please sign in again.");
   }, []);
+
+  const computeArchiveBounds = useCallback((preset: ArchiveWindowPreset) => {
+    const end = new Date();
+    const start = new Date(end);
+    if (preset === "7d") {
+      start.setDate(start.getDate() - 7);
+    } else if (preset === "30d") {
+      start.setDate(start.getDate() - 30);
+    } else {
+      start.setMonth(start.getMonth() - 2);
+    }
+    return {
+      fromUtc: start.toISOString(),
+      toUtc: end.toISOString(),
+      label: `${start.toISOString().slice(0, 10)} to ${end.toISOString().slice(0, 10)}`,
+    };
+  }, []);
+
+  const fetchArchiveHistory = useCallback(
+    async (preset: ArchiveWindowPreset = archiveWindow) => {
+      if (!user) {
+        return;
+      }
+      const bounds = computeArchiveBounds(preset);
+      setArchiveLoading(true);
+      try {
+        const [taskRes, eventRes] = await Promise.all([
+          grpcTaskClient.listTasks({
+            includeCompleted: true,
+            archivedOnly: true,
+            fromUtc: bounds.fromUtc,
+            toUtc: bounds.toUtc,
+          }),
+          grpcEventClient.listEvents({
+            archivedOnly: true,
+            fromUtc: bounds.fromUtc,
+            toUtc: bounds.toUtc,
+          }),
+        ]);
+        setArchivedTasks(taskRes.tasks);
+        setArchivedEvents(eventRes.events);
+        setArchiveError(null);
+      } catch (err) {
+        if (isUnauthenticatedError(err)) {
+          handleSessionExpired();
+          return;
+        }
+        setArchiveError(getErrorMessage(err, "Failed to load archive history"));
+      } finally {
+        setArchiveLoading(false);
+      }
+    },
+    [archiveWindow, computeArchiveBounds, grpcEventClient, grpcTaskClient, handleSessionExpired, user]
+  );
 
   const fetchTasks = useCallback(
     async (signal?: { cancelled: boolean }) => {
@@ -364,6 +427,7 @@ export function TaskBoard({ client, eventClient }: TaskBoardProps) {
   const handleDeleteTask = async (id: string) => {
     setTasksError(null);
     setTaskFeedback(null);
+    setArchiveFeedback(null);
     try {
       await grpcTaskClient.deleteTask({ id });
       if (drawer.kind === "view-task" && drawer.taskId === id) {
@@ -371,12 +435,51 @@ export function TaskBoard({ client, eventClient }: TaskBoardProps) {
       }
       setTaskFeedback("Task deleted.");
       await fetchTasks();
+      if (activeView === "archive") {
+        await fetchArchiveHistory();
+      }
     } catch (err) {
       if (isUnauthenticatedError(err)) {
         handleSessionExpired();
         return;
       }
       setTasksError(getErrorMessage(err, "Failed to delete task"));
+    }
+  };
+
+  const handleArchiveTask = async (id: string, archived: boolean) => {
+    setTasksError(null);
+    setTaskFeedback(null);
+    setArchiveError(null);
+    setArchiveFeedback(null);
+    try {
+      await grpcTaskClient.archiveTask({ id, archived });
+      if (drawer.kind === "view-task" && drawer.taskId === id) {
+        setDrawer({ kind: "closed" });
+      }
+      if (archived) {
+        setTaskFeedback("Task archived.");
+      } else {
+        setArchiveFeedback("Task restored.");
+      }
+      await fetchTasks();
+      if (activeView === "archive") {
+        await fetchArchiveHistory();
+      }
+    } catch (err) {
+      if (isUnauthenticatedError(err)) {
+        handleSessionExpired();
+        return;
+      }
+      const message = getErrorMessage(
+        err,
+        archived ? "Failed to archive task" : "Failed to restore task"
+      );
+      if (activeView === "archive") {
+        setArchiveError(message);
+      } else {
+        setTasksError(message);
+      }
     }
   };
 
@@ -429,6 +532,7 @@ export function TaskBoard({ client, eventClient }: TaskBoardProps) {
   const handleDeleteEvent = async (id: string) => {
     setEventsError(null);
     setEventFeedback(null);
+    setArchiveFeedback(null);
     try {
       await grpcEventClient.deleteEvent({ id });
       if (
@@ -439,6 +543,9 @@ export function TaskBoard({ client, eventClient }: TaskBoardProps) {
       }
       setEventFeedback("Event deleted.");
       await fetchEvents();
+      if (activeView === "archive") {
+        await fetchArchiveHistory();
+      }
     } catch (err) {
       if (isUnauthenticatedError(err)) {
         handleSessionExpired();
@@ -446,6 +553,54 @@ export function TaskBoard({ client, eventClient }: TaskBoardProps) {
       }
       setEventsError(getErrorMessage(err, "Failed to delete event"));
     }
+  };
+
+  const handleArchiveEvent = async (id: string, archived: boolean) => {
+    setEventsError(null);
+    setEventFeedback(null);
+    setArchiveError(null);
+    setArchiveFeedback(null);
+    try {
+      await grpcEventClient.archiveEvent({ id, archived });
+      if (
+        (drawer.kind === "view-event" || drawer.kind === "edit-event") &&
+        drawer.eventId === id
+      ) {
+        setDrawer({ kind: "closed" });
+      }
+      if (archived) {
+        setEventFeedback("Event archived.");
+      } else {
+        setArchiveFeedback("Event restored.");
+      }
+      await fetchEvents();
+      if (activeView === "archive") {
+        await fetchArchiveHistory();
+      }
+    } catch (err) {
+      if (isUnauthenticatedError(err)) {
+        handleSessionExpired();
+        return;
+      }
+      const message = getErrorMessage(
+        err,
+        archived ? "Failed to archive event" : "Failed to restore event"
+      );
+      if (activeView === "archive") {
+        setArchiveError(message);
+      } else {
+        setEventsError(message);
+      }
+    }
+  };
+
+  const openArchiveView = (fromView: NavView) => {
+    setReturnFromArchiveView(fromView);
+    setSearchInput("");
+    setDebouncedSearch("");
+    setArchiveFeedback(null);
+    setActiveView("archive");
+    void fetchArchiveHistory(archiveWindow);
   };
 
   const handleSavePreferences = (next: UserProfilePreferences) => {
@@ -497,10 +652,16 @@ export function TaskBoard({ client, eventClient }: TaskBoardProps) {
   const showUnifiedSearch = Boolean(debouncedSearch);
 
   const activeTaskInDrawer =
-    drawer.kind === "view-task" ? tasks.find((t) => t.id === drawer.taskId) ?? null : null;
+    drawer.kind === "view-task"
+      ? tasks.find((t) => t.id === drawer.taskId) ??
+        archivedTasks.find((t) => t.id === drawer.taskId) ??
+        null
+      : null;
   const activeEventInDrawer =
     drawer.kind === "view-event" || drawer.kind === "edit-event"
-      ? events.find((e) => e.id === drawer.eventId) ?? null
+      ? events.find((e) => e.id === drawer.eventId) ??
+        archivedEvents.find((e) => e.id === drawer.eventId) ??
+        null
       : null;
 
   const drawerMeta = (() => {
@@ -684,7 +845,7 @@ export function TaskBoard({ client, eventClient }: TaskBoardProps) {
         </button>
       </nav>
 
-      {activeView !== "profile" && (
+      {activeView !== "profile" && activeView !== "archive" && (
         <div className={styles.searchHeroBox}>
           <SearchIcon className={styles.muted} />
           <input
@@ -945,7 +1106,9 @@ export function TaskBoard({ client, eventClient }: TaskBoardProps) {
             setDrawer({ kind: "view-task", taskId: task.id });
           }}
           onToggleTask={(id) => void handleToggleTask(id)}
+          onArchiveTask={(id) => void handleArchiveTask(id, true)}
           onDeleteTask={(id) => void handleDeleteTask(id)}
+          onOpenArchive={() => openArchiveView("tasks")}
           onSwitchToSchedule={() => setActiveView("schedule")}
         />
       ) : activeView === "schedule" ? (
@@ -968,8 +1131,39 @@ export function TaskBoard({ client, eventClient }: TaskBoardProps) {
             setDrawerError(null);
             setDrawer({ kind: "edit-event", eventId: evt.id });
           }}
+          onArchiveEvent={(id) => void handleArchiveEvent(id, true)}
           onDeleteEvent={(id) => void handleDeleteEvent(id)}
+          onOpenArchive={() => openArchiveView("schedule")}
           onSwitchToTasks={() => setActiveView("tasks")}
+        />
+      ) : activeView === "archive" ? (
+        <ArchivePanel
+          archivedTasks={archivedTasks}
+          archivedEvents={archivedEvents}
+          loading={archiveLoading}
+          error={archiveError}
+          feedback={archiveFeedback}
+          userRole={user.role}
+          windowPreset={archiveWindow}
+          windowLabel={computeArchiveBounds(archiveWindow).label}
+          onWindowChange={(nextPreset) => {
+            setArchiveWindow(nextPreset);
+            void fetchArchiveHistory(nextPreset);
+          }}
+          onDismissFeedback={() => setArchiveFeedback(null)}
+          onRestoreTask={(id) => void handleArchiveTask(id, false)}
+          onRestoreEvent={(id) => void handleArchiveEvent(id, false)}
+          onViewTask={(task) => {
+            setDrawerError(null);
+            setDrawer({ kind: "view-task", taskId: task.id });
+          }}
+          onViewEvent={(evt) => {
+            setDrawerError(null);
+            setDrawer({ kind: "view-event", eventId: evt.id });
+          }}
+          onDeleteTask={(id) => void handleDeleteTask(id)}
+          onDeleteEvent={(id) => void handleDeleteEvent(id)}
+          onBack={() => setActiveView(returnFromArchiveView)}
         />
       ) : (
         <ProfilePanel
@@ -979,6 +1173,7 @@ export function TaskBoard({ client, eventClient }: TaskBoardProps) {
           completedTasks={completedStatsCount}
           totalEvents={events.length}
           onSavePreferences={handleSavePreferences}
+          onOpenArchive={() => openArchiveView("profile")}
           onSignOut={() => void handleSignOut()}
         />
       )}
@@ -1043,6 +1238,7 @@ export function TaskBoard({ client, eventClient }: TaskBoardProps) {
             task={activeTaskInDrawer}
             userRole={user.role}
             onToggle={(id) => void handleToggleTask(id)}
+            onArchiveToggle={(id, archived) => void handleArchiveTask(id, archived)}
             onDelete={(id) => void handleDeleteTask(id)}
           />
         )}
@@ -1082,6 +1278,7 @@ export function TaskBoard({ client, eventClient }: TaskBoardProps) {
               setDrawerError(null);
               setDrawer({ kind: "edit-event", eventId: evt.id });
             }}
+            onArchiveToggle={(id, archived) => void handleArchiveEvent(id, archived)}
             onDelete={(id) => void handleDeleteEvent(id)}
           />
         )}

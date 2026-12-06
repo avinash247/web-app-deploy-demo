@@ -67,10 +67,55 @@ public sealed class TaskManagerTests
     public async Task ListAsync_ScopesMemberToOwnTasks_AndAllowsAdminAllTasks()
     {
         await _sut.ListAsync(true, "alice", isAdmin: false, search: "  buf ", priorityFilter: 3);
-        await _repository.Received(1).ListAsync(true, "alice", "buf", 3, Arg.Any<CancellationToken>());
+        await _repository.Received(1).ListAsync(
+            true, "alice", "buf", 3, false, false, null, null, Arg.Any<CancellationToken>());
 
         await _sut.ListAsync(false, "admin", isAdmin: true);
-        await _repository.Received(1).ListAsync(false, null, null, null, Arg.Any<CancellationToken>());
+        await _repository.Received(1).ListAsync(
+            false, null, null, null, false, false, null, null, Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task ListAsync_ArchivedOnlyWithoutDates_DefaultsToTwoMonthWindow()
+    {
+        var expectedTo = _timeProvider.GetUtcNow();
+        var expectedFrom = expectedTo.AddMonths(-TaskManager.DefaultArchiveHistoryMonths);
+
+        await _sut.ListAsync(true, "alice", isAdmin: false, archivedOnly: true);
+
+        await _repository.Received(1).ListAsync(
+            true,
+            "alice",
+            null,
+            null,
+            false,
+            true,
+            expectedFrom,
+            expectedTo,
+            Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task SetArchivedAsync_ArchivesAndRestoresForOwnerOrAdmin()
+    {
+        var entity = new TaskEntity { Id = "task-arch", Title = "Completed sprint task", OwnerId = "alice", Completed = true };
+        _repository.GetByIdAsync("task-arch", Arg.Any<CancellationToken>()).Returns(entity);
+
+        var archived = await _sut.SetArchivedAsync("task-arch", archived: true, "alice", isAdmin: false);
+        archived.ArchivedAtUtc.ShouldBe(_timeProvider.GetUtcNow());
+
+        var restored = await _sut.SetArchivedAsync("task-arch", archived: false, "admin", isAdmin: true);
+        restored.ArchivedAtUtc.ShouldBeNull();
+    }
+
+    [Fact]
+    public async Task SetArchivedAsync_DifferentMember_ThrowsUnauthorizedAccessException()
+    {
+        var entity = new TaskEntity { Id = "task-arch", Title = "Admin item", OwnerId = "admin" };
+        _repository.GetByIdAsync("task-arch", Arg.Any<CancellationToken>()).Returns(entity);
+
+        await Should.ThrowAsync<UnauthorizedAccessException>(() =>
+            _sut.SetArchivedAsync("task-arch", archived: true, "alice", isAdmin: false));
     }
 
     [Fact]

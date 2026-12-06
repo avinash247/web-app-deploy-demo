@@ -32,6 +32,13 @@ service EventService {
       delete: "/api/v1/events/{id}"
     };
   }
+
+  rpc ArchiveEvent (ArchiveEventRequest) returns (ArchiveEventResponse) {
+    option (google.api.http) = {
+      patch: "/api/v1/events/{id}/archive"
+      body: "*"
+    };
+  }
 }
 
 message EventItem {
@@ -43,11 +50,14 @@ message EventItem {
   string location = 6;
   string owner_id = 7;
   string created_at_utc = 8;
+  string archived_at_utc = 9;
 }
 
 message ListEventsRequest {
   string from_utc = 1;
   string to_utc = 2;
+  bool include_archived = 3;
+  bool archived_only = 4;
 }
 
 message ListEventsResponse {
@@ -85,4 +95,13 @@ message DeleteEventRequest {
 
 message DeleteEventResponse {
   bool deleted = 1;
+}
+
+message ArchiveEventRequest {
+  string id = 1;
+  bool archived = 2;
+}
+
+message ArchiveEventResponse {
+  EventItem event = 1;
 }

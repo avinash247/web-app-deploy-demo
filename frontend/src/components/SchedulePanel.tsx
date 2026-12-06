@@ -2,7 +2,17 @@
 
 import { useMemo, useState, type FormEvent } from "react";
 import type { EventItem } from "@/gen/schedule/v1/events_pb";
-import { EditIcon, EventIcon, EyeIcon, PinIcon, PlusIcon, TrashIcon } from "./Icons";
+import {
+  ArchiveIcon,
+  EditIcon,
+  EventIcon,
+  EyeIcon,
+  HistoryIcon,
+  PinIcon,
+  PlusIcon,
+  RestoreIcon,
+  TrashIcon,
+} from "./Icons";
 import styles from "./Workspace.module.css";
 
 function toIsoUtc(localValue: string): string {
@@ -93,7 +103,9 @@ interface SchedulePanelProps {
   onOpenCreate: () => void;
   onOpenView: (evt: EventItem) => void;
   onOpenEdit: (evt: EventItem) => void;
+  onArchiveEvent: (id: string) => void;
   onDeleteEvent: (id: string) => void;
+  onOpenArchive: () => void;
   onSwitchToTasks: () => void;
 }
 
@@ -112,7 +124,9 @@ export function SchedulePanel({
   onOpenCreate,
   onOpenView,
   onOpenEdit,
+  onArchiveEvent,
   onDeleteEvent,
+  onOpenArchive,
   onSwitchToTasks,
 }: SchedulePanelProps) {
   const weekDays = useMemo(() => buildWeekStrip(), []);
@@ -161,6 +175,14 @@ export function SchedulePanel({
           <h3 className={styles.sectionTitle}>Weekly Schedule</h3>
         </div>
         <div className={styles.row} style={{ alignItems: "center" }}>
+          <button
+            type="button"
+            onClick={onOpenArchive}
+            className={`${styles.secondaryButton} ${styles.inlineIconButton}`}
+          >
+            <HistoryIcon />
+            <span>History (2 mo)</span>
+          </button>
           <button type="button" onClick={onSwitchToTasks} className={styles.linkButton}>
             ← Back to tasks
           </button>
@@ -362,6 +384,15 @@ export function SchedulePanel({
                           >
                             <EditIcon />
                             <span>Edit</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => onArchiveEvent(evt.id)}
+                            aria-label={`Archive event ${evt.title}`}
+                            className={`${styles.secondaryButton} ${styles.inlineIconButton}`}
+                          >
+                            <ArchiveIcon />
+                            <span>Archive</span>
                           </button>
                           {userRole === "Admin" && (
                             <button
@@ -587,11 +618,19 @@ interface EventDetailViewProps {
   event: EventItem;
   userRole: string;
   onEdit: (evt: EventItem) => void;
+  onArchiveToggle: (id: string, archived: boolean) => void;
   onDelete: (id: string) => void;
 }
 
-export function EventDetailView({ event, userRole, onEdit, onDelete }: EventDetailViewProps) {
+export function EventDetailView({
+  event,
+  userRole,
+  onEdit,
+  onArchiveToggle,
+  onDelete,
+}: EventDetailViewProps) {
   const duration = formatEventDuration(event.startAtUtc, event.endAtUtc);
+  const isArchived = Boolean(event.archivedAtUtc);
 
   return (
     <div className={styles.viewCard}>
@@ -632,6 +671,14 @@ export function EventDetailView({ event, userRole, onEdit, onDelete }: EventDeta
         >
           <EditIcon />
           <span>Edit Event</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => onArchiveToggle(event.id, !isArchived)}
+          className={`${styles.secondaryButton} ${styles.inlineIconButton}`}
+        >
+          {isArchived ? <RestoreIcon /> : <ArchiveIcon />}
+          <span>{isArchived ? "Restore Event" : "Archive Event"}</span>
         </button>
         {userRole === "Admin" && (
           <button type="button" onClick={() => onDelete(event.id)} className={styles.dangerButton}>
