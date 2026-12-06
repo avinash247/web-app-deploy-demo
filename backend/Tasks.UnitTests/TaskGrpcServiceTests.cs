@@ -15,7 +15,7 @@ public sealed class TaskGrpcServiceTests
     {
         var repo = Substitute.For<ITaskRepository>();
         var timestamp = new DateTimeOffset(2026, 12, 5, 11, 30, 0, TimeSpan.Zero);
-        repo.ListAsync(true, "alice", null, null, Arg.Any<CancellationToken>()).Returns(
+        repo.ListAsync(true, "alice", null, null, false, false, null, null, Arg.Any<CancellationToken>()).Returns(
         [
             new TaskEntity { Id = "1", Title = "Verify Buf", OwnerId = "alice", Priority = 3, Completed = true, CreatedAtUtc = timestamp }
         ]);

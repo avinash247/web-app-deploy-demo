@@ -9,4 +9,5 @@ public sealed class TaskEntity
     public DateTimeOffset? DueAtUtc { get; set; }
     public string OwnerId { get; init; } = string.Empty;
     public DateTimeOffset CreatedAtUtc { get; init; }
+    public DateTimeOffset? ArchivedAtUtc { get; set; }
 }

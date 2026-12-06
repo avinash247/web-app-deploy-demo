@@ -22,6 +22,7 @@ public sealed class TasksDbContext(DbContextOptions<TasksDbContext> options) : D
             entity.Property(e => e.CreatedAtUtc).IsRequired();
             entity.HasIndex(e => e.OwnerId);
             entity.HasIndex(e => e.CreatedAtUtc);
+            entity.HasIndex(e => e.ArchivedAtUtc);
         });
 
         modelBuilder.Entity<EventEntity>(entity =>
@@ -37,6 +38,7 @@ public sealed class TasksDbContext(DbContextOptions<TasksDbContext> options) : D
             entity.Property(e => e.CreatedAtUtc).IsRequired();
             entity.HasIndex(e => e.OwnerId);
             entity.HasIndex(e => e.StartAtUtc);
+            entity.HasIndex(e => e.ArchivedAtUtc);
         });
 
         // SQLite cannot translate DateTimeOffset comparisons/ordering natively; store as sortable binary/ticks in SQLite

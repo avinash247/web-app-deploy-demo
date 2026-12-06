@@ -11,6 +11,8 @@ public sealed class EfEventRepository(TasksDbContext dbContext) : IEventReposito
         DateTimeOffset? fromUtc = null,
         DateTimeOffset? toUtc = null,
         string? ownerIdFilter = null,
+        bool includeArchived = false,
+        bool archivedOnly = false,
         CancellationToken cancellationToken = default)
     {
         var query = dbContext.Events.AsNoTracking();
@@ -19,18 +21,39 @@ public sealed class EfEventRepository(TasksDbContext dbContext) : IEventReposito
             query = query.Where(e => e.OwnerId == ownerIdFilter);
         }
 
-        if (fromUtc.HasValue)
+        if (archivedOnly)
         {
-            query = query.Where(e => e.EndAtUtc >= fromUtc.Value);
+            query = query.Where(e => e.ArchivedAtUtc != null);
+            if (fromUtc.HasValue)
+            {
+                query = query.Where(e => e.ArchivedAtUtc >= fromUtc.Value);
+            }
+            if (toUtc.HasValue)
+            {
+                query = query.Where(e => e.ArchivedAtUtc <= toUtc.Value);
+            }
+        }
+        else
+        {
+            if (!includeArchived)
+            {
+                query = query.Where(e => e.ArchivedAtUtc == null);
+            }
+            if (fromUtc.HasValue)
+            {
+                query = query.Where(e => e.EndAtUtc >= fromUtc.Value);
+            }
+            if (toUtc.HasValue)
+            {
+                query = query.Where(e => e.StartAtUtc <= toUtc.Value);
+            }
         }
 
-        if (toUtc.HasValue)
-        {
-            query = query.Where(e => e.StartAtUtc <= toUtc.Value);
-        }
+        var ordered = archivedOnly
+            ? query.OrderByDescending(e => e.ArchivedAtUtc)
+            : query.OrderBy(e => e.StartAtUtc);
 
-        return await query
-            .OrderBy(e => e.StartAtUtc)
+        return await ordered
             .Take(MaxPageSize)
             .ToListAsync(cancellationToken);
     }

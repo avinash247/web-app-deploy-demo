@@ -1,5 +1,7 @@
 import { http, HttpResponse } from "msw";
 import {
+  ArchiveTaskRequestSchema,
+  ArchiveTaskResponseSchema,
   CreateTaskRequestSchema,
   CreateTaskResponseSchema,
   DeleteTaskRequestSchema,
@@ -13,6 +15,8 @@ import {
   type TaskItem,
 } from "@/gen/tasks/v1/tasks_pb";
 import {
+  ArchiveEventRequestSchema,
+  ArchiveEventResponseSchema,
   CreateEventRequestSchema,
   CreateEventResponseSchema,
   DeleteEventRequestSchema,
@@ -53,6 +57,7 @@ export function resetMockTasks(
     ownerId?: string;
     priority?: TaskPriority;
     dueAtUtc?: string;
+    archivedAtUtc?: string;
   }> = []
 ) {
   store = initial.map((entry) => ({
@@ -64,6 +69,7 @@ export function resetMockTasks(
       priority: entry.priority ?? TaskPriority.MEDIUM,
       dueAtUtc: entry.dueAtUtc ?? "",
       createdAtUtc: "2026-12-05T10:00:00.0000000Z",
+      archivedAtUtc: entry.archivedAtUtc ?? "",
     }),
   }));
 }
@@ -77,6 +83,7 @@ export function resetMockEvents(
     endAtUtc: string;
     location?: string;
     ownerId?: string;
+    archivedAtUtc?: string;
   }> = []
 ) {
   eventStore = initial.map((entry) =>
@@ -89,6 +96,7 @@ export function resetMockEvents(
       location: entry.location ?? "",
       ownerId: entry.ownerId ?? "alice",
       createdAtUtc: "2026-12-05T10:00:00.0000000Z",
+      archivedAtUtc: entry.archivedAtUtc ?? "",
     })
   );
 }
@@ -143,8 +151,27 @@ export const handlers = [
 
     const req = decodeGrpcWebRequest(ListTasksRequestSchema, await request.arrayBuffer());
     const q = req.search.trim().toLowerCase();
+    const fromMs = req.fromUtc ? new Date(req.fromUtc).getTime() : null;
+    const toMs = req.toUtc ? new Date(req.toUtc).getTime() : null;
     const visible = store
       .filter((t) => currentSession!.role === "Admin" || t.ownerId === currentSession!.username)
+      .filter((t) => {
+        const isArchived = Boolean(t.item.archivedAtUtc);
+        if (req.archivedOnly) {
+          if (!isArchived) {
+            return false;
+          }
+          const archMs = new Date(t.item.archivedAtUtc).getTime();
+          if (fromMs !== null && archMs < fromMs) {
+            return false;
+          }
+          if (toMs !== null && archMs > toMs) {
+            return false;
+          }
+          return true;
+        }
+        return req.includeArchived || !isArchived;
+      })
       .filter((t) => req.includeCompleted || !t.item.completed)
       .filter((t) => !req.priorityFilter || t.item.priority === req.priorityFilter)
       .filter((t) => !q || t.item.title.toLowerCase().includes(q))
@@ -252,6 +279,40 @@ export const handlers = [
     });
   }),
 
+  http.post("*/tasks.v1.TaskService/ArchiveTask", async ({ request }) => {
+    if (!currentSession) {
+      return new HttpResponse(encodeGrpcWebError(16, "Authentication required."), {
+        status: 200,
+        headers: grpcHeaders,
+      });
+    }
+
+    const req = decodeGrpcWebRequest(ArchiveTaskRequestSchema, await request.arrayBuffer());
+    const target = store.find((t) => t.item.id === req.id);
+    if (!target) {
+      return new HttpResponse(encodeGrpcWebError(5, `Task '${req.id}' was not found.`), {
+        status: 200,
+        headers: grpcHeaders,
+      });
+    }
+    if (currentSession.role !== "Admin" && target.ownerId !== currentSession.username) {
+      return new HttpResponse(
+        encodeGrpcWebError(7, "You do not have permission to modify this task."),
+        { status: 200, headers: grpcHeaders }
+      );
+    }
+
+    const updated = create(TaskItemSchema, {
+      ...target.item,
+      archivedAtUtc: req.archived ? new Date().toISOString() : "",
+    });
+    store = store.map((t) => (t.item.id === req.id ? { ...t, item: updated } : t));
+    return new HttpResponse(encodeGrpcWebResponse(ArchiveTaskResponseSchema, { task: updated }), {
+      status: 200,
+      headers: grpcHeaders,
+    });
+  }),
+
   http.post("*/schedule.v1.EventService/ListEvents", async ({ request }) => {
     if (!currentSession) {
       return new HttpResponse(encodeGrpcWebError(16, "Authentication required."), {
@@ -260,10 +321,28 @@ export const handlers = [
       });
     }
 
-    decodeGrpcWebRequest(ListEventsRequestSchema, await request.arrayBuffer());
-    const visible = eventStore.filter(
-      (e) => currentSession!.role === "Admin" || e.ownerId === currentSession!.username
-    );
+    const req = decodeGrpcWebRequest(ListEventsRequestSchema, await request.arrayBuffer());
+    const fromMs = req.fromUtc ? new Date(req.fromUtc).getTime() : null;
+    const toMs = req.toUtc ? new Date(req.toUtc).getTime() : null;
+    const visible = eventStore
+      .filter((e) => currentSession!.role === "Admin" || e.ownerId === currentSession!.username)
+      .filter((e) => {
+        const isArchived = Boolean(e.archivedAtUtc);
+        if (req.archivedOnly) {
+          if (!isArchived) {
+            return false;
+          }
+          const archMs = new Date(e.archivedAtUtc).getTime();
+          if (fromMs !== null && archMs < fromMs) {
+            return false;
+          }
+          if (toMs !== null && archMs > toMs) {
+            return false;
+          }
+          return true;
+        }
+        return req.includeArchived || !isArchived;
+      });
 
     return new HttpResponse(encodeGrpcWebResponse(ListEventsResponseSchema, { events: visible }), {
       status: 200,
@@ -359,6 +438,34 @@ export const handlers = [
     const existed = eventStore.some((e) => e.id === req.id);
     eventStore = eventStore.filter((e) => e.id !== req.id);
     return new HttpResponse(encodeGrpcWebResponse(DeleteEventResponseSchema, { deleted: existed }), {
+      status: 200,
+      headers: grpcHeaders,
+    });
+  }),
+
+  http.post("*/schedule.v1.EventService/ArchiveEvent", async ({ request }) => {
+    if (!currentSession) {
+      return new HttpResponse(encodeGrpcWebError(16, "Authentication required."), {
+        status: 200,
+        headers: grpcHeaders,
+      });
+    }
+
+    const req = decodeGrpcWebRequest(ArchiveEventRequestSchema, await request.arrayBuffer());
+    const existing = eventStore.find((e) => e.id === req.id);
+    if (!existing) {
+      return new HttpResponse(encodeGrpcWebError(5, `Event '${req.id}' was not found.`), {
+        status: 200,
+        headers: grpcHeaders,
+      });
+    }
+
+    const updated = create(EventItemSchema, {
+      ...existing,
+      archivedAtUtc: req.archived ? new Date().toISOString() : "",
+    });
+    eventStore = eventStore.map((e) => (e.id === req.id ? updated : e));
+    return new HttpResponse(encodeGrpcWebResponse(ArchiveEventResponseSchema, { event: updated }), {
       status: 200,
       headers: grpcHeaders,
     });

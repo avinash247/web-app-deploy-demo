@@ -9,7 +9,7 @@ import {
   type UserProfilePreferences,
 } from "@/lib/profilePreferences";
 import { Drawer } from "./Drawer";
-import { DashboardIcon, UserIcon } from "./Icons";
+import { DashboardIcon, HistoryIcon, UserIcon } from "./Icons";
 import styles from "./Workspace.module.css";
 
 interface ProfilePanelProps {
@@ -19,6 +19,7 @@ interface ProfilePanelProps {
   completedTasks: number;
   totalEvents: number;
   onSavePreferences: (next: UserProfilePreferences) => void;
+  onOpenArchive: () => void;
   onSignOut: () => void;
 }
 
@@ -29,6 +30,7 @@ export function ProfilePanel({
   completedTasks,
   totalEvents,
   onSavePreferences,
+  onOpenArchive,
   onSignOut,
 }: ProfilePanelProps) {
   const [displayName, setDisplayName] = useState(preferences.displayName);
@@ -85,6 +87,14 @@ export function ProfilePanel({
           <h3 className={styles.sectionTitle}>Profile & Workspace Settings</h3>
         </div>
         <div className={styles.row} style={{ alignItems: "center" }}>
+          <button
+            type="button"
+            onClick={onOpenArchive}
+            className={`${styles.secondaryButton} ${styles.inlineIconButton}`}
+          >
+            <HistoryIcon />
+            <span>Archive History</span>
+          </button>
           <button
             type="button"
             onClick={() => setAboutOpen(true)}

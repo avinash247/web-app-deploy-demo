@@ -18,6 +18,8 @@ public sealed class EventGrpcService(EventManager eventManager, ICurrentUserProv
             request.ToUtc,
             userId,
             currentUser.IsAdmin,
+            request.IncludeArchived,
+            request.ArchivedOnly,
             context.CancellationToken);
 
         TasksTelemetry.OperationsCounter.Add(1,
@@ -79,6 +81,21 @@ public sealed class EventGrpcService(EventManager eventManager, ICurrentUserProv
         return new DeleteEventResponse { Deleted = deleted };
     }
 
+    public override async Task<ArchiveEventResponse> ArchiveEvent(ArchiveEventRequest request, ServerCallContext context)
+    {
+        var userId = RequireUserId();
+        var updated = await eventManager.SetArchivedAsync(
+            request.Id,
+            request.Archived,
+            userId,
+            currentUser.IsAdmin,
+            context.CancellationToken);
+        TasksTelemetry.OperationsCounter.Add(1,
+            new KeyValuePair<string, object?>("operation", "archive_event"),
+            new KeyValuePair<string, object?>("outcome", "success"));
+        return new ArchiveEventResponse { Event = Map(updated) };
+    }
+
     private string RequireUserId()
     {
         if (!currentUser.IsAuthenticated || string.IsNullOrWhiteSpace(currentUser.Username))
@@ -98,6 +115,7 @@ public sealed class EventGrpcService(EventManager eventManager, ICurrentUserProv
         EndAtUtc = entity.EndAtUtc.ToString("O"),
         Location = entity.Location,
         OwnerId = entity.OwnerId,
-        CreatedAtUtc = entity.CreatedAtUtc.ToString("O")
+        CreatedAtUtc = entity.CreatedAtUtc.ToString("O"),
+        ArchivedAtUtc = entity.ArchivedAtUtc?.ToString("O") ?? string.Empty
     };
 }

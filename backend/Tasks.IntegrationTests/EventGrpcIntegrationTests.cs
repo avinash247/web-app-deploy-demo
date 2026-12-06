@@ -126,4 +126,44 @@ public sealed class EventGrpcIntegrationTests : IClassFixture<TasksApiWebAppFact
         await adminClient.DeleteEventAsync(new DeleteEventRequest { Id = aliceEvent.Event.Id });
         await adminClient.DeleteEventAsync(new DeleteEventRequest { Id = adminEvent.Event.Id });
     }
+
+    [Fact]
+    public async Task ArchiveAndRestoreEvent_WorksAcrossActiveAndTwoMonthHistoryViews()
+    {
+        var aliceClient = await CreateAuthenticatedEventClientAsync("alice", "AlicePass123!");
+        var adminClient = await CreateAuthenticatedEventClientAsync("admin", "AdminPass123!");
+
+        var created = await aliceClient.CreateEventAsync(new CreateEventRequest
+        {
+            Title = "Sprint Retrospective Archive",
+            StartAtUtc = DateTimeOffset.UtcNow.AddDays(-10).ToString("O"),
+            EndAtUtc = DateTimeOffset.UtcNow.AddDays(-10).AddHours(1).ToString("O"),
+            Location = "Main Room"
+        });
+
+        var archived = await aliceClient.ArchiveEventAsync(new ArchiveEventRequest
+        {
+            Id = created.Event.Id,
+            Archived = true
+        });
+        archived.Event.ArchivedAtUtc.ShouldNotBeNullOrWhiteSpace();
+
+        var activeList = await aliceClient.ListEventsAsync(new ListEventsRequest());
+        activeList.Events.ShouldNotContain(e => e.Id == created.Event.Id);
+
+        var historyList = await aliceClient.ListEventsAsync(new ListEventsRequest { ArchivedOnly = true });
+        historyList.Events.ShouldContain(e => e.Id == created.Event.Id);
+
+        var restored = await aliceClient.ArchiveEventAsync(new ArchiveEventRequest
+        {
+            Id = created.Event.Id,
+            Archived = false
+        });
+        restored.Event.ArchivedAtUtc.ShouldBeEmpty();
+
+        var activeRestoredList = await aliceClient.ListEventsAsync(new ListEventsRequest());
+        activeRestoredList.Events.ShouldContain(e => e.Id == created.Event.Id);
+
+        await adminClient.DeleteEventAsync(new DeleteEventRequest { Id = created.Event.Id });
+    }
 }

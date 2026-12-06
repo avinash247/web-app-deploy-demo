@@ -11,7 +11,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file schedule/v1/events.proto.
  */
 export const file_schedule_v1_events: GenFile = /*@__PURE__*/
-  fileDesc("ChhzY2hlZHVsZS92MS9ldmVudHMucHJvdG8SC3NjaGVkdWxlLnYxIqEBCglFdmVudEl0ZW0SCgoCaWQYASABKAkSDQoFdGl0bGUYAiABKAkSEwoLZGVzY3JpcHRpb24YAyABKAkSFAoMc3RhcnRfYXRfdXRjGAQgASgJEhIKCmVuZF9hdF91dGMYBSABKAkSEAoIbG9jYXRpb24YBiABKAkSEAoIb3duZXJfaWQYByABKAkSFgoOY3JlYXRlZF9hdF91dGMYCCABKAkiNQoRTGlzdEV2ZW50c1JlcXVlc3QSEAoIZnJvbV91dGMYASABKAkSDgoGdG9fdXRjGAIgASgJIjwKEkxpc3RFdmVudHNSZXNwb25zZRImCgZldmVudHMYASADKAsyFi5zY2hlZHVsZS52MS5FdmVudEl0ZW0idAoSQ3JlYXRlRXZlbnRSZXF1ZXN0Eg0KBXRpdGxlGAEgASgJEhMKC2Rlc2NyaXB0aW9uGAIgASgJEhQKDHN0YXJ0X2F0X3V0YxgDIAEoCRISCgplbmRfYXRfdXRjGAQgASgJEhAKCGxvY2F0aW9uGAUgASgJIjwKE0NyZWF0ZUV2ZW50UmVzcG9uc2USJQoFZXZlbnQYASABKAsyFi5zY2hlZHVsZS52MS5FdmVudEl0ZW0igAEKElVwZGF0ZUV2ZW50UmVxdWVzdBIKCgJpZBgBIAEoCRINCgV0aXRsZRgCIAEoCRITCgtkZXNjcmlwdGlvbhgDIAEoCRIUCgxzdGFydF9hdF91dGMYBCABKAkSEgoKZW5kX2F0X3V0YxgFIAEoCRIQCghsb2NhdGlvbhgGIAEoCSI8ChNVcGRhdGVFdmVudFJlc3BvbnNlEiUKBWV2ZW50GAEgASgLMhYuc2NoZWR1bGUudjEuRXZlbnRJdGVtIiAKEkRlbGV0ZUV2ZW50UmVxdWVzdBIKCgJpZBgBIAEoCSImChNEZWxldGVFdmVudFJlc3BvbnNlEg8KB2RlbGV0ZWQYASABKAgywwMKDEV2ZW50U2VydmljZRJlCgpMaXN0RXZlbnRzEh4uc2NoZWR1bGUudjEuTGlzdEV2ZW50c1JlcXVlc3QaHy5zY2hlZHVsZS52MS5MaXN0RXZlbnRzUmVzcG9uc2UiFoLT5JMCEBIOL2FwaS92MS9ldmVudHMSawoLQ3JlYXRlRXZlbnQSHy5zY2hlZHVsZS52MS5DcmVhdGVFdmVudFJlcXVlc3QaIC5zY2hlZHVsZS52MS5DcmVhdGVFdmVudFJlc3BvbnNlIhmC0+STAhM6ASoiDi9hcGkvdjEvZXZlbnRzEnAKC1VwZGF0ZUV2ZW50Eh8uc2NoZWR1bGUudjEuVXBkYXRlRXZlbnRSZXF1ZXN0GiAuc2NoZWR1bGUudjEuVXBkYXRlRXZlbnRSZXNwb25zZSIegtPkkwIYOgEqGhMvYXBpL3YxL2V2ZW50cy97aWR9Em0KC0RlbGV0ZUV2ZW50Eh8uc2NoZWR1bGUudjEuRGVsZXRlRXZlbnRSZXF1ZXN0GiAuc2NoZWR1bGUudjEuRGVsZXRlRXZlbnRSZXNwb25zZSIbgtPkkwIVKhMvYXBpL3YxL2V2ZW50cy97aWR9Qh6qAhtUYXNrcy5Db250cmFjdHMuU2NoZWR1bGUuVjFiBnByb3RvMw", [file_google_api_annotations]);
+  fileDesc("ChhzY2hlZHVsZS92MS9ldmVudHMucHJvdG8SC3NjaGVkdWxlLnYxIroBCglFdmVudEl0ZW0SCgoCaWQYASABKAkSDQoFdGl0bGUYAiABKAkSEwoLZGVzY3JpcHRpb24YAyABKAkSFAoMc3RhcnRfYXRfdXRjGAQgASgJEhIKCmVuZF9hdF91dGMYBSABKAkSEAoIbG9jYXRpb24YBiABKAkSEAoIb3duZXJfaWQYByABKAkSFgoOY3JlYXRlZF9hdF91dGMYCCABKAkSFwoPYXJjaGl2ZWRfYXRfdXRjGAkgASgJImYKEUxpc3RFdmVudHNSZXF1ZXN0EhAKCGZyb21fdXRjGAEgASgJEg4KBnRvX3V0YxgCIAEoCRIYChBpbmNsdWRlX2FyY2hpdmVkGAMgASgIEhUKDWFyY2hpdmVkX29ubHkYBCABKAgiPAoSTGlzdEV2ZW50c1Jlc3BvbnNlEiYKBmV2ZW50cxgBIAMoCzIWLnNjaGVkdWxlLnYxLkV2ZW50SXRlbSJ0ChJDcmVhdGVFdmVudFJlcXVlc3QSDQoFdGl0bGUYASABKAkSEwoLZGVzY3JpcHRpb24YAiABKAkSFAoMc3RhcnRfYXRfdXRjGAMgASgJEhIKCmVuZF9hdF91dGMYBCABKAkSEAoIbG9jYXRpb24YBSABKAkiPAoTQ3JlYXRlRXZlbnRSZXNwb25zZRIlCgVldmVudBgBIAEoCzIWLnNjaGVkdWxlLnYxLkV2ZW50SXRlbSKAAQoSVXBkYXRlRXZlbnRSZXF1ZXN0EgoKAmlkGAEgASgJEg0KBXRpdGxlGAIgASgJEhMKC2Rlc2NyaXB0aW9uGAMgASgJEhQKDHN0YXJ0X2F0X3V0YxgEIAEoCRISCgplbmRfYXRfdXRjGAUgASgJEhAKCGxvY2F0aW9uGAYgASgJIjwKE1VwZGF0ZUV2ZW50UmVzcG9uc2USJQoFZXZlbnQYASABKAsyFi5zY2hlZHVsZS52MS5FdmVudEl0ZW0iIAoSRGVsZXRlRXZlbnRSZXF1ZXN0EgoKAmlkGAEgASgJIiYKE0RlbGV0ZUV2ZW50UmVzcG9uc2USDwoHZGVsZXRlZBgBIAEoCCIzChNBcmNoaXZlRXZlbnRSZXF1ZXN0EgoKAmlkGAEgASgJEhAKCGFyY2hpdmVkGAIgASgIIj0KFEFyY2hpdmVFdmVudFJlc3BvbnNlEiUKBWV2ZW50GAEgASgLMhYuc2NoZWR1bGUudjEuRXZlbnRJdGVtMsAECgxFdmVudFNlcnZpY2USZQoKTGlzdEV2ZW50cxIeLnNjaGVkdWxlLnYxLkxpc3RFdmVudHNSZXF1ZXN0Gh8uc2NoZWR1bGUudjEuTGlzdEV2ZW50c1Jlc3BvbnNlIhaC0+STAhASDi9hcGkvdjEvZXZlbnRzEmsKC0NyZWF0ZUV2ZW50Eh8uc2NoZWR1bGUudjEuQ3JlYXRlRXZlbnRSZXF1ZXN0GiAuc2NoZWR1bGUudjEuQ3JlYXRlRXZlbnRSZXNwb25zZSIZgtPkkwITOgEqIg4vYXBpL3YxL2V2ZW50cxJwCgtVcGRhdGVFdmVudBIfLnNjaGVkdWxlLnYxLlVwZGF0ZUV2ZW50UmVxdWVzdBogLnNjaGVkdWxlLnYxLlVwZGF0ZUV2ZW50UmVzcG9uc2UiHoLT5JMCGDoBKhoTL2FwaS92MS9ldmVudHMve2lkfRJtCgtEZWxldGVFdmVudBIfLnNjaGVkdWxlLnYxLkRlbGV0ZUV2ZW50UmVxdWVzdBogLnNjaGVkdWxlLnYxLkRlbGV0ZUV2ZW50UmVzcG9uc2UiG4LT5JMCFSoTL2FwaS92MS9ldmVudHMve2lkfRJ7CgxBcmNoaXZlRXZlbnQSIC5zY2hlZHVsZS52MS5BcmNoaXZlRXZlbnRSZXF1ZXN0GiEuc2NoZWR1bGUudjEuQXJjaGl2ZUV2ZW50UmVzcG9uc2UiJoLT5JMCIDoBKjIbL2FwaS92MS9ldmVudHMve2lkfS9hcmNoaXZlQh6qAhtUYXNrcy5Db250cmFjdHMuU2NoZWR1bGUuVjFiBnByb3RvMw", [file_google_api_annotations]);
 
 /**
  * @generated from message schedule.v1.EventItem
@@ -56,6 +56,11 @@ export type EventItem = Message<"schedule.v1.EventItem"> & {
    * @generated from field: string created_at_utc = 8;
    */
   createdAtUtc: string;
+
+  /**
+   * @generated from field: string archived_at_utc = 9;
+   */
+  archivedAtUtc: string;
 };
 
 /**
@@ -78,6 +83,16 @@ export type ListEventsRequest = Message<"schedule.v1.ListEventsRequest"> & {
    * @generated from field: string to_utc = 2;
    */
   toUtc: string;
+
+  /**
+   * @generated from field: bool include_archived = 3;
+   */
+  includeArchived: boolean;
+
+  /**
+   * @generated from field: bool archived_only = 4;
+   */
+  archivedOnly: boolean;
 };
 
 /**
@@ -252,6 +267,45 @@ export const DeleteEventResponseSchema: GenMessage<DeleteEventResponse> = /*@__P
   messageDesc(file_schedule_v1_events, 8);
 
 /**
+ * @generated from message schedule.v1.ArchiveEventRequest
+ */
+export type ArchiveEventRequest = Message<"schedule.v1.ArchiveEventRequest"> & {
+  /**
+   * @generated from field: string id = 1;
+   */
+  id: string;
+
+  /**
+   * @generated from field: bool archived = 2;
+   */
+  archived: boolean;
+};
+
+/**
+ * Describes the message schedule.v1.ArchiveEventRequest.
+ * Use `create(ArchiveEventRequestSchema)` to create a new message.
+ */
+export const ArchiveEventRequestSchema: GenMessage<ArchiveEventRequest> = /*@__PURE__*/
+  messageDesc(file_schedule_v1_events, 9);
+
+/**
+ * @generated from message schedule.v1.ArchiveEventResponse
+ */
+export type ArchiveEventResponse = Message<"schedule.v1.ArchiveEventResponse"> & {
+  /**
+   * @generated from field: schedule.v1.EventItem event = 1;
+   */
+  event?: EventItem | undefined;
+};
+
+/**
+ * Describes the message schedule.v1.ArchiveEventResponse.
+ * Use `create(ArchiveEventResponseSchema)` to create a new message.
+ */
+export const ArchiveEventResponseSchema: GenMessage<ArchiveEventResponse> = /*@__PURE__*/
+  messageDesc(file_schedule_v1_events, 10);
+
+/**
  * @generated from service schedule.v1.EventService
  */
 export const EventService: GenService<{
@@ -286,6 +340,14 @@ export const EventService: GenService<{
     methodKind: "unary";
     input: typeof DeleteEventRequestSchema;
     output: typeof DeleteEventResponseSchema;
+  },
+  /**
+   * @generated from rpc schedule.v1.EventService.ArchiveEvent
+   */
+  archiveEvent: {
+    methodKind: "unary";
+    input: typeof ArchiveEventRequestSchema;
+    output: typeof ArchiveEventResponseSchema;
   },
 }> = /*@__PURE__*/
   serviceDesc(file_schedule_v1_events, 0);

@@ -104,6 +104,39 @@ public sealed class EventManagerTests
         updated.Location.ShouldBe("Zoom");
     }
 
+    [Fact]
+    public async Task ListAsync_ArchivedOnlyWithoutDates_DefaultsToTwoMonthWindow()
+    {
+        var expectedTo = _timeProvider.GetUtcNow();
+        var expectedFrom = expectedTo.AddMonths(-EventManager.DefaultArchiveHistoryMonths);
+
+        await _sut.ListAsync(null, null, "alice", isAdmin: false, archivedOnly: true);
+
+        await _repository.Received(1).ListAsync(
+            expectedFrom,
+            expectedTo,
+            "alice",
+            false,
+            true,
+            Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task SetArchivedAsync_ArchivesAndRestores_WithOwnerAuthorization()
+    {
+        var existing = new EventEntity { Id = "evt-arch", Title = "Retro", OwnerId = "alice" };
+        _repository.GetByIdAsync("evt-arch", Arg.Any<CancellationToken>()).Returns(existing);
+
+        var archived = await _sut.SetArchivedAsync("evt-arch", archived: true, "alice", isAdmin: false);
+        archived.ArchivedAtUtc.ShouldBe(_timeProvider.GetUtcNow());
+
+        await Should.ThrowAsync<UnauthorizedAccessException>(() =>
+            _sut.SetArchivedAsync("evt-arch", archived: false, "bob", isAdmin: false));
+
+        var restored = await _sut.SetArchivedAsync("evt-arch", archived: false, "admin", isAdmin: true);
+        restored.ArchivedAtUtc.ShouldBeNull();
+    }
+
     private sealed class FakeTimeProvider(DateTimeOffset fixedUtc) : TimeProvider
     {
         public override DateTimeOffset GetUtcNow() => fixedUtc;

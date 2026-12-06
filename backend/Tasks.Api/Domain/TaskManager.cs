@@ -5,6 +5,7 @@ namespace Tasks.Api.Domain;
 public sealed class TaskManager(ITaskRepository repository, TimeProvider timeProvider)
 {
     public const int MaxTitleLength = 120;
+    public const int DefaultArchiveHistoryMonths = 2;
 
     public Task<IReadOnlyList<TaskEntity>> ListAsync(
         bool includeCompleted,
@@ -12,6 +13,10 @@ public sealed class TaskManager(ITaskRepository repository, TimeProvider timePro
         bool isAdmin,
         string? search = null,
         int? priorityFilter = null,
+        bool includeArchived = false,
+        bool archivedOnly = false,
+        string? fromUtcRaw = null,
+        string? toUtcRaw = null,
         CancellationToken cancellationToken = default)
     {
         if (string.IsNullOrWhiteSpace(userId))
@@ -19,11 +24,35 @@ public sealed class TaskManager(ITaskRepository repository, TimeProvider timePro
             throw new ArgumentException("User ID cannot be empty.", nameof(userId));
         }
 
+        var fromUtc = ParseOptionalTimestamp(fromUtcRaw, nameof(fromUtcRaw));
+        var toUtc = ParseOptionalTimestamp(toUtcRaw, nameof(toUtcRaw));
+
+        if (fromUtc.HasValue && toUtc.HasValue && toUtc.Value < fromUtc.Value)
+        {
+            throw new ArgumentException("End filter must be on or after start filter.", nameof(toUtcRaw));
+        }
+
+        if (archivedOnly && !fromUtc.HasValue && !toUtc.HasValue)
+        {
+            var now = timeProvider.GetUtcNow();
+            toUtc = now;
+            fromUtc = now.AddMonths(-DefaultArchiveHistoryMonths);
+        }
+
         var ownerFilter = isAdmin ? null : userId;
         var normalizedSearch = string.IsNullOrWhiteSpace(search) ? null : search.Trim();
         int? normalizedPriority = priorityFilter is > 0 ? priorityFilter : null;
 
-        return repository.ListAsync(includeCompleted, ownerFilter, normalizedSearch, normalizedPriority, cancellationToken);
+        return repository.ListAsync(
+            includeCompleted,
+            ownerFilter,
+            normalizedSearch,
+            normalizedPriority,
+            includeArchived,
+            archivedOnly,
+            fromUtc,
+            toUtc,
+            cancellationToken);
     }
 
     public async Task<TaskEntity> CreateAsync(
@@ -97,6 +126,30 @@ public sealed class TaskManager(ITaskRepository repository, TimeProvider timePro
         return await repository.UpdateAsync(existing, cancellationToken);
     }
 
+    public async Task<TaskEntity> SetArchivedAsync(
+        string id,
+        bool archived,
+        string userId,
+        bool isAdmin,
+        CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(id))
+        {
+            throw new ArgumentException("Task ID cannot be empty.", nameof(id));
+        }
+
+        var existing = await repository.GetByIdAsync(id, cancellationToken)
+            ?? throw new KeyNotFoundException($"Task '{id}' was not found.");
+
+        if (!isAdmin && !string.Equals(existing.OwnerId, userId, StringComparison.OrdinalIgnoreCase))
+        {
+            throw new UnauthorizedAccessException("You do not have permission to modify this task.");
+        }
+
+        existing.ArchivedAtUtc = archived ? timeProvider.GetUtcNow() : null;
+        return await repository.UpdateAsync(existing, cancellationToken);
+    }
+
     public async Task<bool> DeleteAsync(string id, CancellationToken cancellationToken = default)
     {
         if (string.IsNullOrWhiteSpace(id))
@@ -105,5 +158,20 @@ public sealed class TaskManager(ITaskRepository repository, TimeProvider timePro
         }
 
         return await repository.DeleteAsync(id, cancellationToken);
+    }
+
+    private static DateTimeOffset? ParseOptionalTimestamp(string? raw, string paramName)
+    {
+        if (string.IsNullOrWhiteSpace(raw))
+        {
+            return null;
+        }
+
+        if (!DateTimeOffset.TryParse(raw.Trim(), CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out var parsed))
+        {
+            throw new ArgumentException("Filter timestamp must be a valid ISO-8601 timestamp.", paramName);
+        }
+
+        return parsed;
     }
 }

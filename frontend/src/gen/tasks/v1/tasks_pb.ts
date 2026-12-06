@@ -11,7 +11,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file tasks/v1/tasks.proto.
  */
 export const file_tasks_v1_tasks: GenFile = /*@__PURE__*/
-  fileDesc("ChR0YXNrcy92MS90YXNrcy5wcm90bxIIdGFza3MudjEijgEKCFRhc2tJdGVtEgoKAmlkGAEgASgJEg0KBXRpdGxlGAIgASgJEhEKCWNvbXBsZXRlZBgDIAEoCBIWCg5jcmVhdGVkX2F0X3V0YxgEIAEoCRIoCghwcmlvcml0eRgFIAEoDjIWLnRhc2tzLnYxLlRhc2tQcmlvcml0eRISCgpkdWVfYXRfdXRjGAYgASgJIm4KEExpc3RUYXNrc1JlcXVlc3QSGQoRaW5jbHVkZV9jb21wbGV0ZWQYASABKAgSDgoGc2VhcmNoGAIgASgJEi8KD3ByaW9yaXR5X2ZpbHRlchgDIAEoDjIWLnRhc2tzLnYxLlRhc2tQcmlvcml0eSI2ChFMaXN0VGFza3NSZXNwb25zZRIhCgV0YXNrcxgBIAMoCzISLnRhc2tzLnYxLlRhc2tJdGVtImAKEUNyZWF0ZVRhc2tSZXF1ZXN0Eg0KBXRpdGxlGAEgASgJEigKCHByaW9yaXR5GAIgASgOMhYudGFza3MudjEuVGFza1ByaW9yaXR5EhIKCmR1ZV9hdF91dGMYAyABKAkiNgoSQ3JlYXRlVGFza1Jlc3BvbnNlEiAKBHRhc2sYASABKAsyEi50YXNrcy52MS5UYXNrSXRlbSIfChFUb2dnbGVUYXNrUmVxdWVzdBIKCgJpZBgBIAEoCSI2ChJUb2dnbGVUYXNrUmVzcG9uc2USIAoEdGFzaxgBIAEoCzISLnRhc2tzLnYxLlRhc2tJdGVtIh8KEURlbGV0ZVRhc2tSZXF1ZXN0EgoKAmlkGAEgASgJIiUKEkRlbGV0ZVRhc2tSZXNwb25zZRIPCgdkZWxldGVkGAEgASgIKnYKDFRhc2tQcmlvcml0eRIdChlUQVNLX1BSSU9SSVRZX1VOU1BFQ0lGSUVEEAASFQoRVEFTS19QUklPUklUWV9MT1cQARIYChRUQVNLX1BSSU9SSVRZX01FRElVTRACEhYKElRBU0tfUFJJT1JJVFlfSElHSBADMp4DCgtUYXNrU2VydmljZRJbCglMaXN0VGFza3MSGi50YXNrcy52MS5MaXN0VGFza3NSZXF1ZXN0GhsudGFza3MudjEuTGlzdFRhc2tzUmVzcG9uc2UiFYLT5JMCDxINL2FwaS92MS90YXNrcxJhCgpDcmVhdGVUYXNrEhsudGFza3MudjEuQ3JlYXRlVGFza1JlcXVlc3QaHC50YXNrcy52MS5DcmVhdGVUYXNrUmVzcG9uc2UiGILT5JMCEjoBKiINL2FwaS92MS90YXNrcxJqCgpUb2dnbGVUYXNrEhsudGFza3MudjEuVG9nZ2xlVGFza1JlcXVlc3QaHC50YXNrcy52MS5Ub2dnbGVUYXNrUmVzcG9uc2UiIYLT5JMCGzIZL2FwaS92MS90YXNrcy97aWR9L3RvZ2dsZRJjCgpEZWxldGVUYXNrEhsudGFza3MudjEuRGVsZXRlVGFza1JlcXVlc3QaHC50YXNrcy52MS5EZWxldGVUYXNrUmVzcG9uc2UiGoLT5JMCFCoSL2FwaS92MS90YXNrcy97aWR9QhWqAhJUYXNrcy5Db250cmFjdHMuVjFiBnByb3RvMw", [file_google_api_annotations]);
+  fileDesc("ChR0YXNrcy92MS90YXNrcy5wcm90bxIIdGFza3MudjEipwEKCFRhc2tJdGVtEgoKAmlkGAEgASgJEg0KBXRpdGxlGAIgASgJEhEKCWNvbXBsZXRlZBgDIAEoCBIWCg5jcmVhdGVkX2F0X3V0YxgEIAEoCRIoCghwcmlvcml0eRgFIAEoDjIWLnRhc2tzLnYxLlRhc2tQcmlvcml0eRISCgpkdWVfYXRfdXRjGAYgASgJEhcKD2FyY2hpdmVkX2F0X3V0YxgHIAEoCSLBAQoQTGlzdFRhc2tzUmVxdWVzdBIZChFpbmNsdWRlX2NvbXBsZXRlZBgBIAEoCBIOCgZzZWFyY2gYAiABKAkSLwoPcHJpb3JpdHlfZmlsdGVyGAMgASgOMhYudGFza3MudjEuVGFza1ByaW9yaXR5EhgKEGluY2x1ZGVfYXJjaGl2ZWQYBCABKAgSFQoNYXJjaGl2ZWRfb25seRgFIAEoCBIQCghmcm9tX3V0YxgGIAEoCRIOCgZ0b191dGMYByABKAkiNgoRTGlzdFRhc2tzUmVzcG9uc2USIQoFdGFza3MYASADKAsyEi50YXNrcy52MS5UYXNrSXRlbSJgChFDcmVhdGVUYXNrUmVxdWVzdBINCgV0aXRsZRgBIAEoCRIoCghwcmlvcml0eRgCIAEoDjIWLnRhc2tzLnYxLlRhc2tQcmlvcml0eRISCgpkdWVfYXRfdXRjGAMgASgJIjYKEkNyZWF0ZVRhc2tSZXNwb25zZRIgCgR0YXNrGAEgASgLMhIudGFza3MudjEuVGFza0l0ZW0iHwoRVG9nZ2xlVGFza1JlcXVlc3QSCgoCaWQYASABKAkiNgoSVG9nZ2xlVGFza1Jlc3BvbnNlEiAKBHRhc2sYASABKAsyEi50YXNrcy52MS5UYXNrSXRlbSIfChFEZWxldGVUYXNrUmVxdWVzdBIKCgJpZBgBIAEoCSIlChJEZWxldGVUYXNrUmVzcG9uc2USDwoHZGVsZXRlZBgBIAEoCCIyChJBcmNoaXZlVGFza1JlcXVlc3QSCgoCaWQYASABKAkSEAoIYXJjaGl2ZWQYAiABKAgiNwoTQXJjaGl2ZVRhc2tSZXNwb25zZRIgCgR0YXNrGAEgASgLMhIudGFza3MudjEuVGFza0l0ZW0qdgoMVGFza1ByaW9yaXR5Eh0KGVRBU0tfUFJJT1JJVFlfVU5TUEVDSUZJRUQQABIVChFUQVNLX1BSSU9SSVRZX0xPVxABEhgKFFRBU0tfUFJJT1JJVFlfTUVESVVNEAISFgoSVEFTS19QUklPUklUWV9ISUdIEAMykQQKC1Rhc2tTZXJ2aWNlElsKCUxpc3RUYXNrcxIaLnRhc2tzLnYxLkxpc3RUYXNrc1JlcXVlc3QaGy50YXNrcy52MS5MaXN0VGFza3NSZXNwb25zZSIVgtPkkwIPEg0vYXBpL3YxL3Rhc2tzEmEKCkNyZWF0ZVRhc2sSGy50YXNrcy52MS5DcmVhdGVUYXNrUmVxdWVzdBocLnRhc2tzLnYxLkNyZWF0ZVRhc2tSZXNwb25zZSIYgtPkkwISOgEqIg0vYXBpL3YxL3Rhc2tzEmoKClRvZ2dsZVRhc2sSGy50YXNrcy52MS5Ub2dnbGVUYXNrUmVxdWVzdBocLnRhc2tzLnYxLlRvZ2dsZVRhc2tSZXNwb25zZSIhgtPkkwIbMhkvYXBpL3YxL3Rhc2tzL3tpZH0vdG9nZ2xlEmMKCkRlbGV0ZVRhc2sSGy50YXNrcy52MS5EZWxldGVUYXNrUmVxdWVzdBocLnRhc2tzLnYxLkRlbGV0ZVRhc2tSZXNwb25zZSIagtPkkwIUKhIvYXBpL3YxL3Rhc2tzL3tpZH0ScQoLQXJjaGl2ZVRhc2sSHC50YXNrcy52MS5BcmNoaXZlVGFza1JlcXVlc3QaHS50YXNrcy52MS5BcmNoaXZlVGFza1Jlc3BvbnNlIiWC0+STAh86ASoyGi9hcGkvdjEvdGFza3Mve2lkfS9hcmNoaXZlQhWqAhJUYXNrcy5Db250cmFjdHMuVjFiBnByb3RvMw", [file_google_api_annotations]);
 
 /**
  * @generated from message tasks.v1.TaskItem
@@ -46,6 +46,11 @@ export type TaskItem = Message<"tasks.v1.TaskItem"> & {
    * @generated from field: string due_at_utc = 6;
    */
   dueAtUtc: string;
+
+  /**
+   * @generated from field: string archived_at_utc = 7;
+   */
+  archivedAtUtc: string;
 };
 
 /**
@@ -73,6 +78,26 @@ export type ListTasksRequest = Message<"tasks.v1.ListTasksRequest"> & {
    * @generated from field: tasks.v1.TaskPriority priority_filter = 3;
    */
   priorityFilter: TaskPriority;
+
+  /**
+   * @generated from field: bool include_archived = 4;
+   */
+  includeArchived: boolean;
+
+  /**
+   * @generated from field: bool archived_only = 5;
+   */
+  archivedOnly: boolean;
+
+  /**
+   * @generated from field: string from_utc = 6;
+   */
+  fromUtc: string;
+
+  /**
+   * @generated from field: string to_utc = 7;
+   */
+  toUtc: string;
 };
 
 /**
@@ -212,6 +237,45 @@ export const DeleteTaskResponseSchema: GenMessage<DeleteTaskResponse> = /*@__PUR
   messageDesc(file_tasks_v1_tasks, 8);
 
 /**
+ * @generated from message tasks.v1.ArchiveTaskRequest
+ */
+export type ArchiveTaskRequest = Message<"tasks.v1.ArchiveTaskRequest"> & {
+  /**
+   * @generated from field: string id = 1;
+   */
+  id: string;
+
+  /**
+   * @generated from field: bool archived = 2;
+   */
+  archived: boolean;
+};
+
+/**
+ * Describes the message tasks.v1.ArchiveTaskRequest.
+ * Use `create(ArchiveTaskRequestSchema)` to create a new message.
+ */
+export const ArchiveTaskRequestSchema: GenMessage<ArchiveTaskRequest> = /*@__PURE__*/
+  messageDesc(file_tasks_v1_tasks, 9);
+
+/**
+ * @generated from message tasks.v1.ArchiveTaskResponse
+ */
+export type ArchiveTaskResponse = Message<"tasks.v1.ArchiveTaskResponse"> & {
+  /**
+   * @generated from field: tasks.v1.TaskItem task = 1;
+   */
+  task?: TaskItem | undefined;
+};
+
+/**
+ * Describes the message tasks.v1.ArchiveTaskResponse.
+ * Use `create(ArchiveTaskResponseSchema)` to create a new message.
+ */
+export const ArchiveTaskResponseSchema: GenMessage<ArchiveTaskResponse> = /*@__PURE__*/
+  messageDesc(file_tasks_v1_tasks, 10);
+
+/**
  * @generated from enum tasks.v1.TaskPriority
  */
 export enum TaskPriority {
@@ -277,6 +341,14 @@ export const TaskService: GenService<{
     methodKind: "unary";
     input: typeof DeleteTaskRequestSchema;
     output: typeof DeleteTaskResponseSchema;
+  },
+  /**
+   * @generated from rpc tasks.v1.TaskService.ArchiveTask
+   */
+  archiveTask: {
+    methodKind: "unary";
+    input: typeof ArchiveTaskRequestSchema;
+    output: typeof ArchiveTaskResponseSchema;
   },
 }> = /*@__PURE__*/
   serviceDesc(file_tasks_v1_tasks, 0);

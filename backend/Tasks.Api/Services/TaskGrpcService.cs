@@ -19,6 +19,10 @@ public sealed class TaskGrpcService(TaskManager taskManager, ICurrentUserProvide
             currentUser.IsAdmin,
             request.Search,
             (int)request.PriorityFilter,
+            request.IncludeArchived,
+            request.ArchivedOnly,
+            request.FromUtc,
+            request.ToUtc,
             context.CancellationToken);
         TasksTelemetry.OperationsCounter.Add(1,
             new KeyValuePair<string, object?>("operation", "list_tasks"),
@@ -63,6 +67,21 @@ public sealed class TaskGrpcService(TaskManager taskManager, ICurrentUserProvide
         return new DeleteTaskResponse { Deleted = deleted };
     }
 
+    public override async Task<ArchiveTaskResponse> ArchiveTask(ArchiveTaskRequest request, ServerCallContext context)
+    {
+        var userId = RequireUserId();
+        var updated = await taskManager.SetArchivedAsync(
+            request.Id,
+            request.Archived,
+            userId,
+            currentUser.IsAdmin,
+            context.CancellationToken);
+        TasksTelemetry.OperationsCounter.Add(1,
+            new KeyValuePair<string, object?>("operation", "archive_task"),
+            new KeyValuePair<string, object?>("outcome", "success"));
+        return new ArchiveTaskResponse { Task = Map(updated) };
+    }
+
     private string RequireUserId()
     {
         if (!currentUser.IsAuthenticated || string.IsNullOrWhiteSpace(currentUser.Username))
@@ -82,6 +101,7 @@ public sealed class TaskGrpcService(TaskManager taskManager, ICurrentUserProvide
         Priority = Enum.IsDefined(typeof(TaskPriority), entity.Priority)
             ? (TaskPriority)entity.Priority
             : TaskPriority.Medium,
-        DueAtUtc = entity.DueAtUtc?.ToString("O") ?? string.Empty
+        DueAtUtc = entity.DueAtUtc?.ToString("O") ?? string.Empty,
+        ArchivedAtUtc = entity.ArchivedAtUtc?.ToString("O") ?? string.Empty
     };
 }
