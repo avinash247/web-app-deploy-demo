@@ -1,6 +1,6 @@
 # Architecture, Deployment & Testing Comparison
 
-This document benchmarks the **Enterprise Task & Schedule Management Platform** (`web-app-deploy-demo`) against comparable task/schedule applications and modern full-stack web architectures across **features**, **deployment strategies**, **testing frameworks**, and **what this implementation does best**.
+This document benchmarks **Nudge** (codename `task-event-manager-flow`) against comparable task/schedule applications and modern full-stack web architectures across **features**, **deployment strategies**, **testing frameworks**, and **what this implementation does best**.
 
 ---
 
@@ -8,10 +8,10 @@ This document benchmarks the **Enterprise Task & Schedule Management Platform** 
 
 | Dimension | This App (`web-app-deploy-demo`) | Consumer To-Do / Calendar (e.g., Todoist, Google Tasks + Calendar) | Self-Hosted Open-Source (e.g., Vikunja, Cal.com) | Enterprise Work Trackers (e.g., Linear, Jira) |
 | :--- | :--- | :--- | :--- | :--- |
-| **Core Domain** | Dual feature slice: **To-Do** (`TaskService`) + **Schedule & Events** (`EventService`) with priority (`LOW`/`MEDIUM`/`HIGH`), due dates, debounced search, priority filters, and inline event rescheduling | Tasks, sub-tasks, recurring schedules, reminders, full calendar grids (day/week/month), shared calendars | Projects, Kanban boards, Gantt/calendar views, booking links, CalDAV/iCal sync | Issues, sprints/cycles, state workflows, custom fields, roadmaps, SLA timers |
+| **Core Domain** | **Nudge** (`task-event-manager-flow`): Holistic **Dashboard** (KPI metrics, progress ring, previews), **To-Do** (`TaskService`: priority `LOW`/`MEDIUM`/`HIGH`, due dates, status filters), **Schedule & Events** (`EventService`: 7-day strip, timeline rail, View/Edit/Reschedule), **Unified Search** across tasks & events, and **Profile** preferences | Tasks, sub-tasks, recurring schedules, reminders, full calendar grids (day/week/month), shared calendars | Projects, Kanban boards, Gantt/calendar views, booking links, CalDAV/iCal sync | Issues, sprints/cycles, state workflows, custom fields, roadmaps, SLA timers |
 | **API & Contracts** | Contract-first Protobuf v3 (`protos/tasks/v1/tasks.proto`, `protos/schedule/v1/events.proto`) serving **gRPC**, **gRPC-Web**, **HTTP/JSON Transcoding** (`/api/v1/*`), and **Swagger/OpenAPI** from a single schema | Proprietary REST/GraphQL + sync APIs and push sync tokens | REST / GraphQL + Webhooks + CalDAV | GraphQL (Linear) / REST + Webhooks + SDKs |
 | **Auth & RBAC** | `HttpOnly` cookie (`tasks_auth`) backed by Redis `ITicketStore` + Redis DataProtection keys, fixed-window rate-limited `/auth/login`, CSRF `Origin` allowlist check, `OwnerId` isolation, and `Member` vs `Admin` RBAC (`DeleteTask` / `DeleteEvent`) | OAuth2/OIDC + MFA + per-list sharing ACLs | OIDC/SAML, API tokens, team/project ACLs | Enterprise SSO (SAML/SCIM), fine-grained org/project permissions |
-| **Client UX & Sync** | Modular React 19 UI (`SignInForm`, `TodoPanel`, `SchedulePanel`, CSS Modules), 250ms debounced search, dynamic default scheduling window, automatic Sign-In redirect on `Code.Unauthenticated` | Optimistic UI, IndexedDB offline cache, WebSocket/SSE sync | WebSockets/SSE notifications + iCal feeds | Sync engine (IndexedDB + delta WebSockets) |
+| **Client UX & Sync** | Modular React 19 UI (`DashboardView`, `TodoPanel`, `SchedulePanel`, `ProfilePanel`, `Drawer`, `Icons`, `SignInForm`, CSS Modules), adaptive iOS/Android bottom nav (`<= 768px` with center `+` Quick-Add) & desktop top nav, separated View/Create/Edit drawers, 250ms unified Task+Event search, and automatic Sign-In redirect on `Code.Unauthenticated` | Optimistic UI, IndexedDB offline cache, WebSocket/SSE sync | WebSockets/SSE notifications + iCal feeds | Sync engine (IndexedDB + delta WebSockets) |
 | **Observability** | OpenTelemetry Prometheus metrics (`tasks_operations_total`), `/health/live` + `/health/ready`, UTC JSON logs for Splunk, provisioned Grafana dashboard | Vendor-managed telemetry & audit logs | Prometheus `/metrics` + structured logs | Full audit trails, compliance exports, SIEM integration |
 
 ---
@@ -54,8 +54,9 @@ Defined across [`.github/workflows/ci.yml`](../.github/workflows/ci.yml), [`fron
    - Every change passes contract validation, `.NET 10` security/unit/integration gates, frontend `eslint` + `tsc` + `Vitest/MSW` coverage thresholds, stubbed **and** live full-stack Playwright E2E, Lighthouse CI quality budgets, and Grafana `k6` performance smoke thresholds on `main`.
 4. **Private-Cloud Ready Auth & Security Posture**
    - Browser clients never handle raw JWTs in `localStorage`: sessions use `HttpOnly` + `SameSite=Lax` cookies backed by Redis tickets and shared DataProtection keys, paired with rate-limited login (`30/min`), `Origin` CSRF validation, fail-fast non-Development `Auth:Users` checks, environment-gated Swagger, and internal-only `/metrics`.
-5. **Maintainable UI & Clean Separation of Concerns**
-   - Clean domain managers (`TaskManager`, `EventManager`), EF Core repositories with SQL-level filtering/sorting/`Take(200)` paging, and modular React components (`SignInForm`, `TodoPanel`, `SchedulePanel`, shared `Workspace.module.css`, centralized `errorUtils.ts` session-expiry handling).
+5. **Maintainable, Adaptive UI & Clean Separation of Concerns**
+   - Clean domain managers (`TaskManager`, `EventManager`), EF Core repositories with SQL-level filtering/sorting/`Take(200)` paging, and modular React components (`DashboardView`, `TodoPanel`, `SchedulePanel`, `ProfilePanel`, `Drawer`, `Icons`, `SignInForm`, shared `Workspace.module.css`, centralized `errorUtils.ts` session-expiry handling, and `profilePreferences.ts`).
+   - Industry-standard adaptive navigation (`<nav>` fixed at bottom with center `+` Quick-Add CTA and safe-area insets on iOS/Android viewports `<= 768px`; horizontal top bar on desktop `> 768px`) with separated Drawer flows for creating, viewing, and editing tasks and events.
 
 ### Recommended Next Milestones for Production Scale
 - **Schema Evolution:** Replace `Database.EnsureCreated()` in `Program.cs` with versioned EF Core Migrations for zero-downtime MSSQL/Postgres upgrades.

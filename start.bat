@@ -8,7 +8,7 @@ if /I "%~1"=="--infra" goto :start_infra
 if /I "%~1"=="-i" goto :start_infra
 
 echo ============================================================
-echo   Launching Enterprise Tasks Stack (.NET 10 + Next.js 16)
+echo   Launching Nudge [task-event-manager-flow] (.NET 10 + Next.js 16)
 echo ============================================================
 
 where dotnet >nul 2>&1

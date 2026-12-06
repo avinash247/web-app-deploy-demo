@@ -1,50 +1,20 @@
 "use client";
 
-import {
-  useCallback,
-  useEffect,
-  useImperativeHandle,
-  useMemo,
-  useRef,
-  useState,
-  type FormEvent,
-  type Ref,
-} from "react";
+import { useState, type FormEvent } from "react";
 import { TaskPriority, type TaskItem } from "@/gen/tasks/v1/tasks_pb";
-import type { AuthUser } from "@/lib/authClient";
-import { getErrorMessage, isUnauthenticatedError } from "@/lib/errorUtils";
-import { createTaskClient, type TaskServiceClient } from "@/lib/grpcClient";
-import type { WorkspaceTaskStats } from "./TaskBoard";
 import { EyeIcon, PlusIcon, TaskIcon, TrashIcon } from "./Icons";
 import styles from "./Workspace.module.css";
 
-export interface TodoPanelHandle {
-  openView: (task: TaskItem) => void;
-}
+export type TaskStatusFilter = "all" | "active" | "due-soon";
+export type TaskSortBy = "newest" | "priority" | "due";
 
-interface TodoPanelProps {
-  ref?: Ref<TodoPanelHandle>;
-  user: AuthUser;
-  client?: TaskServiceClient;
-  searchQuery?: string;
-  refreshNonce?: number;
-  suppressRender?: boolean;
-  onSessionExpired: () => void;
-  onStatsChange?: (stats: WorkspaceTaskStats) => void;
-  onTasksChange?: (tasks: TaskItem[]) => void;
-  onSwitchToSchedule?: () => void;
-}
-
-type TaskViewMode = "list" | "create" | "view";
-type StatusFilter = "all" | "active" | "due-soon";
-
-const priorityLabel: Record<number, string> = {
+export const taskPriorityLabel: Record<number, string> = {
   [TaskPriority.LOW]: "Low",
   [TaskPriority.MEDIUM]: "Medium",
   [TaskPriority.HIGH]: "High",
 };
 
-const priorityBadgeClass: Record<number, string> = {
+export const taskPriorityBadgeClass: Record<number, string> = {
   [TaskPriority.HIGH]: styles.badgeHigh,
   [TaskPriority.MEDIUM]: styles.badgeMedium,
   [TaskPriority.LOW]: styles.badgeLow,
@@ -63,7 +33,7 @@ function addDaysIsoDate(offsetDays: number): string {
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
 }
 
-function isDueSoonOrOverdue(dueAtUtc: string, nowMs: number): boolean {
+export function isDueSoonOrOverdue(dueAtUtc: string, nowMs: number): boolean {
   if (!dueAtUtc) {
     return false;
   }
@@ -71,410 +41,100 @@ function isDueSoonOrOverdue(dueAtUtc: string, nowMs: number): boolean {
   if (Number.isNaN(dueMs)) {
     return false;
   }
-  const threeDaysMs = 3 * 24 * 60 * 60 * 1000;
-  return dueMs <= nowMs + threeDaysMs;
+  return dueMs <= nowMs + 3 * 24 * 60 * 60 * 1000;
+}
+
+interface TodoPanelProps {
+  tasks: TaskItem[];
+  statsSource: TaskItem[];
+  loading: boolean;
+  error: string | null;
+  feedback: string | null;
+  userRole: string;
+  hasSearchQuery: boolean;
+  priorityFilter: TaskPriority;
+  includeCompleted: boolean;
+  statusFilter: TaskStatusFilter;
+  onPriorityFilterChange: (next: TaskPriority) => void;
+  onIncludeCompletedChange: (next: boolean) => void;
+  onStatusFilterChange: (next: TaskStatusFilter) => void;
+  onClearFilters: () => void;
+  onDismissFeedback: () => void;
+  onOpenCreate: (presetPriority?: TaskPriority) => void;
+  onOpenView: (task: TaskItem) => void;
+  onToggleTask: (id: string) => void;
+  onDeleteTask: (id: string) => void;
+  onSwitchToSchedule: () => void;
 }
 
 export function TodoPanel({
-  ref,
-  user,
-  client,
-  searchQuery = "",
-  refreshNonce = 0,
-  suppressRender = false,
-  onSessionExpired,
-  onStatsChange,
-  onTasksChange,
+  tasks,
+  statsSource,
+  loading,
+  error,
+  feedback,
+  userRole,
+  hasSearchQuery,
+  priorityFilter,
+  includeCompleted,
+  statusFilter,
+  onPriorityFilterChange,
+  onIncludeCompletedChange,
+  onStatusFilterChange,
+  onClearFilters,
+  onDismissFeedback,
+  onOpenCreate,
+  onOpenView,
+  onToggleTask,
+  onDeleteTask,
   onSwitchToSchedule,
 }: TodoPanelProps) {
-  const grpcClient = useMemo(() => client ?? createTaskClient(), [client]);
-  const titleInputRef = useRef<HTMLInputElement | null>(null);
-
-  const [mode, setMode] = useState<TaskViewMode>("list");
-  const [selectedTask, setSelectedTask] = useState<TaskItem | null>(null);
-
-  const [tasks, setTasks] = useState<TaskItem[]>([]);
-  const [unfilteredSnapshot, setUnfilteredSnapshot] = useState<TaskItem[]>([]);
-  const [title, setTitle] = useState("");
-  const [priority, setPriority] = useState<TaskPriority>(TaskPriority.MEDIUM);
-  const [dueDate, setDueDate] = useState("");
-  const [priorityFilter, setPriorityFilter] = useState<TaskPriority>(TaskPriority.UNSPECIFIED);
-  const [includeCompleted, setIncludeCompleted] = useState(true);
-  const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
-  const [loading, setLoading] = useState(true);
-  const [submitting, setSubmitting] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [feedback, setFeedback] = useState<string | null>(null);
   const [nowMs] = useState<number>(() => Date.now());
+  const [sortBy, setSortBy] = useState<TaskSortBy>("newest");
 
-  useImperativeHandle(ref, () => ({
-    openView: (task: TaskItem) => {
-      setError(null);
-      setSelectedTask(task);
-      setMode("view");
-    },
-  }));
-
-  const handleFailure = useCallback(
-    (err: unknown, fallback: string) => {
-      if (isUnauthenticatedError(err)) {
-        onSessionExpired();
-        return;
-      }
-      setError(getErrorMessage(err, fallback));
-    },
-    [onSessionExpired]
-  );
-
-  const applyListResult = useCallback(
-    (loaded: TaskItem[], isUnfiltered: boolean) => {
-      setTasks(loaded);
-      onTasksChange?.(loaded);
-      setSelectedTask((prev) => (prev ? loaded.find((item) => item.id === prev.id) ?? prev : null));
-      if (isUnfiltered) {
-        setUnfilteredSnapshot(loaded);
-        onStatsChange?.({
-          total: loaded.length,
-          completed: loaded.filter((t) => t.completed).length,
-        });
-      }
-    },
-    [onStatsChange, onTasksChange]
-  );
-
-  const trimmedSearch = searchQuery.trim();
-
-  const refreshTasks = useCallback(async () => {
-    const isUnfiltered =
-      includeCompleted && !trimmedSearch && priorityFilter === TaskPriority.UNSPECIFIED;
-    try {
-      const response = await grpcClient.listTasks({
-        includeCompleted,
-        search: trimmedSearch,
-        priorityFilter,
-      });
-      applyListResult(response.tasks, isUnfiltered);
-    } catch (err) {
-      handleFailure(err, "Failed to load tasks");
-    } finally {
-      setLoading(false);
-    }
-  }, [applyListResult, grpcClient, handleFailure, includeCompleted, priorityFilter, trimmedSearch]);
-
-  useEffect(() => {
-    let cancelled = false;
-    const isUnfiltered =
-      includeCompleted && !trimmedSearch && priorityFilter === TaskPriority.UNSPECIFIED;
-
-    grpcClient
-      .listTasks({
-        includeCompleted,
-        search: trimmedSearch,
-        priorityFilter,
-      })
-      .then((response) => {
-        if (!cancelled) {
-          applyListResult(response.tasks, isUnfiltered);
-          setError(null);
-        }
-      })
-      .catch((err) => {
-        if (!cancelled) {
-          handleFailure(err, "Failed to load tasks");
-        }
-      })
-      .finally(() => {
-        if (!cancelled) {
-          setLoading(false);
-        }
-      });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [applyListResult, grpcClient, handleFailure, includeCompleted, priorityFilter, refreshNonce, trimmedSearch]);
-
-  const openCreateMode = (presetPriority: TaskPriority = TaskPriority.MEDIUM) => {
-    setError(null);
-    setFeedback(null);
-    setPriority(presetPriority);
-    setTitle("");
-    setDueDate("");
-    setMode("create");
-    setTimeout(() => titleInputRef.current?.focus(), 0);
-  };
-
-  const openViewMode = (task: TaskItem) => {
-    setError(null);
-    setSelectedTask(task);
-    setMode("view");
-  };
-
-  const handleCreate = async (e: FormEvent) => {
-    e.preventDefault();
-    const trimmed = title.trim();
-    if (!trimmed) {
-      setError("Please enter a task title.");
-      return;
-    }
-
-    setSubmitting(true);
-    setError(null);
-    setFeedback(null);
-    try {
-      const dueAtUtc = dueDate ? new Date(`${dueDate}T17:00:00Z`).toISOString() : "";
-      await grpcClient.createTask({ title: trimmed, priority, dueAtUtc });
-      setTitle("");
-      setDueDate("");
-      setMode("list");
-      setFeedback("Task added.");
-      await refreshTasks();
-    } catch (err) {
-      handleFailure(err, "Failed to create task");
-    } finally {
-      setSubmitting(false);
-    }
-  };
-
-  const handleToggle = async (id: string) => {
-    setError(null);
-    setFeedback(null);
-    try {
-      await grpcClient.toggleTask({ id });
-      await refreshTasks();
-    } catch (err) {
-      handleFailure(err, "Failed to toggle task");
-    }
-  };
-
-  const handleDelete = async (id: string) => {
-    setError(null);
-    setFeedback(null);
-    try {
-      await grpcClient.deleteTask({ id });
-      if (selectedTask?.id === id) {
-        setSelectedTask(null);
-        setMode("list");
-      }
-      setFeedback("Task deleted.");
-      await refreshTasks();
-    } catch (err) {
-      handleFailure(err, "Failed to delete task");
-    }
-  };
-
-  const handleCategoryToggle = (targetPriority: TaskPriority) => {
-    setPriorityFilter((prev) =>
-      prev === targetPriority ? TaskPriority.UNSPECIFIED : targetPriority
-    );
-  };
-
-  const handleStatusChip = (next: StatusFilter) => {
-    setStatusFilter(next);
-    setIncludeCompleted(next !== "active");
-  };
-
-  const clearAllFilters = () => {
-    setPriorityFilter(TaskPriority.UNSPECIFIED);
-    setIncludeCompleted(true);
-    setStatusFilter("all");
-  };
-
-  const visibleTasks =
+  const filteredTasks =
     statusFilter === "due-soon"
       ? tasks.filter((t) => !t.completed && isDueSoonOrOverdue(t.dueAtUtc, nowMs))
       : tasks;
 
-  const statsSource =
-    includeCompleted && !trimmedSearch && priorityFilter === TaskPriority.UNSPECIFIED
-      ? tasks
-      : unfilteredSnapshot.length > 0
-        ? unfilteredSnapshot
-        : tasks;
+  const visibleTasks = [...filteredTasks].sort((a, b) => {
+    if (sortBy === "priority") {
+      return (b.priority || 0) - (a.priority || 0);
+    }
+    if (sortBy === "due") {
+      const aDue = a.dueAtUtc ? new Date(a.dueAtUtc).getTime() : Number.POSITIVE_INFINITY;
+      const bDue = b.dueAtUtc ? new Date(b.dueAtUtc).getTime() : Number.POSITIVE_INFINITY;
+      return aDue - bDue;
+    }
+    return 0;
+  });
+
+  const activeCount = statsSource.filter((t) => !t.completed).length;
+  const completedCount = statsSource.length - activeCount;
 
   const hasActiveFilters =
-    Boolean(trimmedSearch) ||
+    hasSearchQuery ||
     priorityFilter !== TaskPriority.UNSPECIFIED ||
     !includeCompleted ||
     statusFilter !== "all";
-
-  if (suppressRender) {
-    return null;
-  }
-
-  if (mode === "create") {
-    return (
-      <div aria-label="Create task">
-        <div className={styles.sectionHeader}>
-          <div className={styles.row} style={{ alignItems: "center", gap: "0.5rem" }}>
-            <TaskIcon className={styles.iconTask} width={18} height={18} />
-            <h3 className={styles.sectionTitle}>Create New Task</h3>
-          </div>
-          <button type="button" onClick={() => setMode("list")} className={styles.secondaryButton}>
-            ← Back to tasks
-          </button>
-        </div>
-
-        {error && (
-          <div role="alert" className={styles.alert}>
-            {error}
-          </div>
-        )}
-
-        <form onSubmit={handleCreate} className={`${styles.surfacePanel} ${styles.formGrid}`}>
-          <label className={styles.label}>
-            Task title
-            <input
-              ref={titleInputRef}
-              type="text"
-              aria-label="New task title"
-              placeholder="Add a task (e.g., Verify gRPC-Web contract)..."
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              disabled={submitting}
-              className={styles.input}
-            />
-          </label>
-
-          <div className={styles.twoCol}>
-            <label className={styles.label}>
-              Priority
-              <select
-                aria-label="Task priority"
-                value={priority}
-                onChange={(e) => setPriority(Number(e.target.value) as TaskPriority)}
-                className={styles.input}
-              >
-                <option value={TaskPriority.LOW}>Low</option>
-                <option value={TaskPriority.MEDIUM}>Medium</option>
-                <option value={TaskPriority.HIGH}>High</option>
-              </select>
-            </label>
-            <label className={styles.label}>
-              Due date
-              <input
-                type="date"
-                aria-label="Due date"
-                value={dueDate}
-                onChange={(e) => setDueDate(e.target.value)}
-                className={styles.input}
-              />
-            </label>
-          </div>
-
-          <div className={styles.row} style={{ alignItems: "center" }}>
-            <span className={styles.muted} style={{ fontSize: "0.78rem" }}>
-              Quick due date:
-            </span>
-            <button type="button" onClick={() => setDueDate(addDaysIsoDate(0))} className={styles.chip}>
-              Today
-            </button>
-            <button type="button" onClick={() => setDueDate(addDaysIsoDate(1))} className={styles.chip}>
-              Tomorrow
-            </button>
-            <button type="button" onClick={() => setDueDate(addDaysIsoDate(7))} className={styles.chip}>
-              +7 days
-            </button>
-          </div>
-
-          <div className={styles.row} style={{ justifyContent: "flex-end" }}>
-            <button type="button" onClick={() => setMode("list")} className={styles.secondaryButton}>
-              Cancel
-            </button>
-            <button type="submit" disabled={submitting} className={styles.primaryButton}>
-              {submitting ? "Adding..." : "Add Task"}
-            </button>
-          </div>
-        </form>
-      </div>
-    );
-  }
-
-  if (mode === "view" && selectedTask) {
-    return (
-      <div aria-label="Task details">
-        <div className={styles.sectionHeader}>
-          <div className={styles.row} style={{ alignItems: "center", gap: "0.5rem" }}>
-            <TaskIcon className={styles.iconTask} width={18} height={18} />
-            <h3 className={styles.sectionTitle}>Task Details</h3>
-          </div>
-          <button type="button" onClick={() => setMode("list")} className={styles.secondaryButton}>
-            ← Back to tasks
-          </button>
-        </div>
-
-        {error && (
-          <div role="alert" className={styles.alert}>
-            {error}
-          </div>
-        )}
-
-        <div className={styles.viewCard}>
-          <div className={styles.row} style={{ alignItems: "center", justifyContent: "space-between" }}>
-            <strong style={{ fontSize: "1.125rem", color: "#f8fafc" }}>{selectedTask.title}</strong>
-            <span className={`${styles.badge} ${priorityBadgeClass[selectedTask.priority] ?? styles.badgeMedium}`}>
-              {priorityLabel[selectedTask.priority] ?? "Medium"}
-            </span>
-          </div>
-
-          <div className={styles.detailGrid}>
-            <div>
-              <span className={styles.detailLabel}>Status</span>
-              <span className={styles.detailValue}>{selectedTask.completed ? "Completed" : "In Progress"}</span>
-            </div>
-            <div>
-              <span className={styles.detailLabel}>Due date</span>
-              <span className={styles.detailValue}>
-                {selectedTask.dueAtUtc ? `Due ${selectedTask.dueAtUtc.slice(0, 10)}` : "No due date"}
-              </span>
-            </div>
-            <div>
-              <span className={styles.detailLabel}>Created</span>
-              <span className={styles.detailValue}>
-                {selectedTask.createdAtUtc ? new Date(selectedTask.createdAtUtc).toLocaleString() : "—"}
-              </span>
-            </div>
-          </div>
-
-          <div className={styles.row} style={{ justifyContent: "flex-end" }}>
-            <button
-              type="button"
-              onClick={() => void handleToggle(selectedTask.id)}
-              className={styles.primaryButton}
-            >
-              {selectedTask.completed ? "Mark Active" : "Mark Completed"}
-            </button>
-            {user.role === "Admin" && (
-              <button
-                type="button"
-                onClick={() => void handleDelete(selectedTask.id)}
-                className={styles.dangerButton}
-              >
-                Delete Task
-              </button>
-            )}
-          </div>
-        </div>
-      </div>
-    );
-  }
 
   return (
     <div aria-label="To-Do tasks">
       <div className={styles.sectionHeader}>
         <div className={styles.row} style={{ alignItems: "center", gap: "0.5rem" }}>
           <TaskIcon className={styles.iconTask} width={18} height={18} />
-          <h3 className={styles.sectionTitle}>Focus Categories</h3>
+          <h3 className={styles.sectionTitle}>Tasks</h3>
+          <span className={styles.muted} style={{ fontSize: "0.78rem" }}>
+            ({activeCount} active · {completedCount} done)
+          </span>
         </div>
         <div className={styles.row} style={{ alignItems: "center" }}>
-          {onSwitchToSchedule && (
-            <button type="button" onClick={onSwitchToSchedule} className={styles.linkButton}>
-              View in schedule →
-            </button>
-          )}
+          <button type="button" onClick={onSwitchToSchedule} className={styles.linkButton}>
+            View in schedule →
+          </button>
           <button
             type="button"
-            onClick={() => openCreateMode(TaskPriority.MEDIUM)}
+            onClick={() => onOpenCreate()}
             className={`${styles.primaryButton} ${styles.inlineIconButton}`}
           >
             <PlusIcon />
@@ -483,100 +143,81 @@ export function TodoPanel({
         </div>
       </div>
 
-      <div className={styles.categoryGrid} aria-label="Priority categories">
+      <div className={styles.chipGroup} aria-label="Priority categories">
         {CATEGORY_CARDS.map((cat) => {
           const matching = statsSource.filter((t) => t.priority === cat.priority);
-          const doneCount = matching.filter((t) => t.completed).length;
-          const pct = matching.length > 0 ? Math.round((doneCount / matching.length) * 100) : 0;
           const isActive = priorityFilter === cat.priority;
 
           return (
-            <div
+            <button
               key={cat.priority}
-              className={`${styles.categoryCard} ${cat.cardClass} ${isActive ? styles.categoryCardActive : ""}`}
+              type="button"
+              aria-pressed={isActive}
+              onClick={() =>
+                onPriorityFilterChange(
+                  isActive ? TaskPriority.UNSPECIFIED : cat.priority
+                )
+              }
+              className={`${styles.chip} ${isActive ? styles.chipActive : ""}`}
             >
-              <button
-                type="button"
-                aria-pressed={isActive}
-                onClick={() => handleCategoryToggle(cat.priority)}
-                className={styles.categoryButton}
-              >
-                <span className={styles.categoryName}>{cat.label}</span>
-                <span className={styles.categoryMeta}>
-                  {matching.length} {matching.length === 1 ? "task" : "tasks"} · {pct}% done
-                </span>
-              </button>
-              <button
-                type="button"
-                aria-label={`Quick add ${cat.label} task`}
-                onClick={() => openCreateMode(cat.priority)}
-                className={styles.categoryPlusButton}
-              >
-                +
-              </button>
-            </div>
+              {cat.label} ({matching.length})
+            </button>
           );
         })}
       </div>
 
-      <div className={styles.chipGroup} aria-label="Quick status filters">
-        <button
-          type="button"
-          aria-pressed={statusFilter === "all" && includeCompleted}
-          onClick={() => handleStatusChip("all")}
-          className={`${styles.chip} ${statusFilter === "all" && includeCompleted ? styles.chipActive : ""}`}
-        >
-          All
-        </button>
-        <button
-          type="button"
-          aria-pressed={statusFilter === "active" || !includeCompleted}
-          onClick={() => handleStatusChip("active")}
-          className={`${styles.chip} ${statusFilter === "active" || !includeCompleted ? styles.chipActive : ""}`}
-        >
-          Active only
-        </button>
-        <button
-          type="button"
-          aria-pressed={statusFilter === "due-soon"}
-          onClick={() => handleStatusChip("due-soon")}
-          className={`${styles.chip} ${statusFilter === "due-soon" ? styles.chipActive : ""}`}
-        >
-          Due soon
-        </button>
-      </div>
-
       <div className={styles.toolbar}>
+        <div className={styles.chipGroup} aria-label="Quick status filters" style={{ marginBottom: 0 }}>
+          <button
+            type="button"
+            aria-pressed={statusFilter === "all" && includeCompleted}
+            onClick={() => {
+              onStatusFilterChange("all");
+              onIncludeCompletedChange(true);
+            }}
+            className={`${styles.chip} ${statusFilter === "all" && includeCompleted ? styles.chipActive : ""}`}
+          >
+            All
+          </button>
+          <button
+            type="button"
+            aria-pressed={statusFilter === "active" || !includeCompleted}
+            onClick={() => {
+              onStatusFilterChange("active");
+              onIncludeCompletedChange(false);
+            }}
+            className={`${styles.chip} ${statusFilter === "active" || !includeCompleted ? styles.chipActive : ""}`}
+          >
+            Active only
+          </button>
+          <button
+            type="button"
+            aria-pressed={statusFilter === "due-soon"}
+            onClick={() => {
+              onStatusFilterChange("due-soon");
+              onIncludeCompletedChange(true);
+            }}
+            className={`${styles.chip} ${statusFilter === "due-soon" ? styles.chipActive : ""}`}
+          >
+            Due soon
+          </button>
+        </div>
+
         <div className={styles.row} style={{ alignItems: "center" }}>
           <select
-            aria-label="Filter by priority"
-            value={priorityFilter}
-            onChange={(e) => setPriorityFilter(Number(e.target.value) as TaskPriority)}
+            aria-label="Sort tasks"
+            value={sortBy}
+            onChange={(e) => setSortBy(e.target.value as TaskSortBy)}
             className={styles.inputCompact}
           >
-            <option value={TaskPriority.UNSPECIFIED}>All priorities</option>
-            <option value={TaskPriority.HIGH}>High</option>
-            <option value={TaskPriority.MEDIUM}>Medium</option>
-            <option value={TaskPriority.LOW}>Low</option>
+            <option value="newest">Sort: Newest</option>
+            <option value="priority">Sort: High priority</option>
+            <option value="due">Sort: Due date</option>
           </select>
-          <label className={styles.inlineLabel}>
-            <input
-              type="checkbox"
-              checked={includeCompleted}
-              onChange={(e) => {
-                const checked = e.target.checked;
-                setIncludeCompleted(checked);
-                if (statusFilter === "active" && checked) {
-                  setStatusFilter("all");
-                }
-              }}
-            />
-            Show completed tasks
-          </label>
+          <span className={styles.muted}>
+            {visibleTasks.length} {visibleTasks.length === 1 ? "task" : "tasks"}
+          </span>
         </div>
-        <span className={styles.muted}>
-          {visibleTasks.length} {visibleTasks.length === 1 ? "task" : "tasks"}
-        </span>
       </div>
 
       {feedback && (
@@ -584,7 +225,7 @@ export function TodoPanel({
           <span>{feedback}</span>
           <button
             type="button"
-            onClick={() => setFeedback(null)}
+            onClick={onDismissFeedback}
             aria-label="Dismiss notification"
             className={styles.secondaryButton}
           >
@@ -607,7 +248,7 @@ export function TodoPanel({
             <p className={styles.muted} style={{ margin: 0 }}>
               No tasks match the current filters.
             </p>
-            <button type="button" onClick={clearAllFilters} className={styles.secondaryButton}>
+            <button type="button" onClick={onClearFilters} className={styles.secondaryButton}>
               Reset filters
             </button>
           </div>
@@ -627,7 +268,7 @@ export function TodoPanel({
                   <input
                     type="checkbox"
                     checked={task.completed}
-                    onChange={() => void handleToggle(task.id)}
+                    onChange={() => onToggleTask(task.id)}
                     aria-label={`Toggle ${task.title}`}
                     style={{ marginTop: "0.2rem" }}
                   />
@@ -639,8 +280,8 @@ export function TodoPanel({
                       </span>
                     </div>
                     <div className={styles.itemMetaRow}>
-                      <span className={`${styles.badge} ${priorityBadgeClass[task.priority] ?? styles.badgeMedium}`}>
-                        {priorityLabel[task.priority] ?? "Medium"}
+                      <span className={`${styles.badge} ${taskPriorityBadgeClass[task.priority] ?? styles.badgeMedium}`}>
+                        {taskPriorityLabel[task.priority] ?? "Medium"}
                       </span>
                       {task.dueAtUtc && (
                         <span className={`${styles.badge} ${overdue ? styles.badgeOverdue : styles.badgeNeutral}`}>
@@ -653,17 +294,17 @@ export function TodoPanel({
                 <div className={styles.row} style={{ gap: "0.45rem" }}>
                   <button
                     type="button"
-                    onClick={() => openViewMode(task)}
+                    onClick={() => onOpenView(task)}
                     aria-label={`View task ${task.title}`}
                     className={`${styles.secondaryButton} ${styles.inlineIconButton}`}
                   >
                     <EyeIcon />
                     <span>View</span>
                   </button>
-                  {user.role === "Admin" && (
+                  {userRole === "Admin" && (
                     <button
                       type="button"
-                      onClick={() => void handleDelete(task.id)}
+                      onClick={() => onDeleteTask(task.id)}
                       aria-label={`Delete ${task.title}`}
                       className={`${styles.dangerButton} ${styles.inlineIconButton}`}
                     >
@@ -677,6 +318,164 @@ export function TodoPanel({
           })}
         </ul>
       )}
+    </div>
+  );
+}
+
+interface TaskCreateFormProps {
+  initialPriority: TaskPriority;
+  submitting: boolean;
+  error: string | null;
+  onSubmit: (payload: { title: string; priority: TaskPriority; dueAtUtc: string }) => Promise<void>;
+  onCancel: () => void;
+}
+
+export function TaskCreateForm({
+  initialPriority,
+  submitting,
+  error,
+  onSubmit,
+  onCancel,
+}: TaskCreateFormProps) {
+  const [title, setTitle] = useState("");
+  const [priority, setPriority] = useState<TaskPriority>(initialPriority);
+  const [dueDate, setDueDate] = useState("");
+  const [localError, setLocalError] = useState<string | null>(null);
+
+  const handleSubmit = async (e: FormEvent) => {
+    e.preventDefault();
+    const trimmed = title.trim();
+    if (!trimmed) {
+      setLocalError("Please enter a task title.");
+      return;
+    }
+    setLocalError(null);
+    const dueAtUtc = dueDate ? new Date(`${dueDate}T17:00:00Z`).toISOString() : "";
+    await onSubmit({ title: trimmed, priority, dueAtUtc });
+  };
+
+  const activeError = localError ?? error;
+
+  return (
+    <form onSubmit={handleSubmit} className={styles.formGrid}>
+      {activeError && (
+        <div role="alert" className={styles.alert} style={{ marginBottom: 0 }}>
+          {activeError}
+        </div>
+      )}
+
+      <label className={styles.label}>
+        Task title
+        <input
+          type="text"
+          aria-label="New task title"
+          placeholder="Add a task (e.g., Verify gRPC-Web contract)..."
+          value={title}
+          onChange={(e) => setTitle(e.target.value)}
+          disabled={submitting}
+          className={styles.input}
+        />
+      </label>
+
+      <div className={styles.twoCol}>
+        <label className={styles.label}>
+          Priority
+          <select
+            aria-label="Task priority"
+            value={priority}
+            onChange={(e) => setPriority(Number(e.target.value) as TaskPriority)}
+            className={styles.input}
+          >
+            <option value={TaskPriority.LOW}>Low</option>
+            <option value={TaskPriority.MEDIUM}>Medium</option>
+            <option value={TaskPriority.HIGH}>High</option>
+          </select>
+        </label>
+        <label className={styles.label}>
+          Due date
+          <input
+            type="date"
+            aria-label="Due date"
+            value={dueDate}
+            onChange={(e) => setDueDate(e.target.value)}
+            className={styles.input}
+          />
+        </label>
+      </div>
+
+      <div className={styles.row} style={{ alignItems: "center" }}>
+        <span className={styles.muted} style={{ fontSize: "0.78rem" }}>
+          Quick due date:
+        </span>
+        <button type="button" onClick={() => setDueDate(addDaysIsoDate(0))} className={styles.chip}>
+          Today
+        </button>
+        <button type="button" onClick={() => setDueDate(addDaysIsoDate(1))} className={styles.chip}>
+          Tomorrow
+        </button>
+        <button type="button" onClick={() => setDueDate(addDaysIsoDate(7))} className={styles.chip}>
+          +7 days
+        </button>
+      </div>
+
+      <div className={styles.row} style={{ justifyContent: "flex-end", marginTop: "0.5rem" }}>
+        <button type="button" onClick={onCancel} className={styles.secondaryButton}>
+          Cancel
+        </button>
+        <button type="submit" disabled={submitting} className={styles.primaryButton}>
+          {submitting ? "Adding..." : "Add Task"}
+        </button>
+      </div>
+    </form>
+  );
+}
+
+interface TaskDetailViewProps {
+  task: TaskItem;
+  userRole: string;
+  onToggle: (id: string) => void;
+  onDelete: (id: string) => void;
+}
+
+export function TaskDetailView({ task, userRole, onToggle, onDelete }: TaskDetailViewProps) {
+  return (
+    <div className={styles.viewCard}>
+      <div className={styles.row} style={{ alignItems: "center", justifyContent: "space-between" }}>
+        <strong style={{ fontSize: "1.125rem", color: "#f8fafc" }}>{task.title}</strong>
+        <span className={`${styles.badge} ${taskPriorityBadgeClass[task.priority] ?? styles.badgeMedium}`}>
+          {taskPriorityLabel[task.priority] ?? "Medium"}
+        </span>
+      </div>
+
+      <div className={styles.detailGrid}>
+        <div>
+          <span className={styles.detailLabel}>Status</span>
+          <span className={styles.detailValue}>{task.completed ? "Completed" : "In Progress"}</span>
+        </div>
+        <div>
+          <span className={styles.detailLabel}>Due date</span>
+          <span className={styles.detailValue}>
+            {task.dueAtUtc ? `Due ${task.dueAtUtc.slice(0, 10)}` : "No due date"}
+          </span>
+        </div>
+        <div>
+          <span className={styles.detailLabel}>Created</span>
+          <span className={styles.detailValue}>
+            {task.createdAtUtc ? new Date(task.createdAtUtc).toLocaleString() : "—"}
+          </span>
+        </div>
+      </div>
+
+      <div className={styles.row} style={{ justifyContent: "flex-end" }}>
+        <button type="button" onClick={() => onToggle(task.id)} className={styles.primaryButton}>
+          {task.completed ? "Mark Active" : "Mark Completed"}
+        </button>
+        {userRole === "Admin" && (
+          <button type="button" onClick={() => onDelete(task.id)} className={styles.dangerButton}>
+            Delete Task
+          </button>
+        )}
+      </div>
     </div>
   );
 }

@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import type { EventItem } from "@/gen/schedule/v1/events_pb";
 import { TaskPriority, type TaskItem } from "@/gen/tasks/v1/tasks_pb";
 import { getCurrentUser, logoutSession, type AuthUser } from "@/lib/authClient";
@@ -12,17 +12,41 @@ import {
   type TaskServiceClient,
 } from "@/lib/grpcClient";
 import {
+  loadUserProfilePreferences,
+  saveUserProfilePreferences,
+  type NavView,
+  type UserProfilePreferences,
+} from "@/lib/profilePreferences";
+import { DashboardView } from "./DashboardView";
+import { Drawer } from "./Drawer";
+import {
+  DashboardIcon,
   EditIcon,
   EventIcon,
   EyeIcon,
   PinIcon,
+  PlusIcon,
   SearchIcon,
   TaskIcon,
   TrashIcon,
+  UserIcon,
 } from "./Icons";
-import { eventMatchesSearch, SchedulePanel, type SchedulePanelHandle } from "./SchedulePanel";
+import { ProfilePanel } from "./ProfilePanel";
+import {
+  EventDetailView,
+  EventForm,
+  eventMatchesSearch,
+  SchedulePanel,
+} from "./SchedulePanel";
 import { SignInForm } from "./SignInForm";
-import { TodoPanel, type TodoPanelHandle } from "./TodoPanel";
+import {
+  TaskCreateForm,
+  TaskDetailView,
+  taskPriorityBadgeClass,
+  taskPriorityLabel,
+  TodoPanel,
+  type TaskStatusFilter,
+} from "./TodoPanel";
 import styles from "./Workspace.module.css";
 
 interface TaskBoardProps {
@@ -30,43 +54,56 @@ interface TaskBoardProps {
   eventClient?: EventServiceClient;
 }
 
-export interface WorkspaceTaskStats {
-  total: number;
-  completed: number;
-}
-
-const priorityLabel: Record<number, string> = {
-  [TaskPriority.LOW]: "Low",
-  [TaskPriority.MEDIUM]: "Medium",
-  [TaskPriority.HIGH]: "High",
-};
-
-const priorityBadgeClass: Record<number, string> = {
-  [TaskPriority.HIGH]: styles.badgeHigh,
-  [TaskPriority.MEDIUM]: styles.badgeMedium,
-  [TaskPriority.LOW]: styles.badgeLow,
-};
+type DrawerState =
+  | { kind: "closed" }
+  | { kind: "create-task"; presetPriority: TaskPriority; switchable?: boolean }
+  | { kind: "view-task"; taskId: string }
+  | { kind: "create-event"; switchable?: boolean }
+  | { kind: "view-event"; eventId: string }
+  | { kind: "edit-event"; eventId: string };
 
 export function TaskBoard({ client, eventClient }: TaskBoardProps) {
   const grpcTaskClient = useMemo(() => client ?? createTaskClient(), [client]);
   const grpcEventClient = useMemo(() => eventClient ?? createEventClient(), [eventClient]);
 
-  const todoPanelRef = useRef<TodoPanelHandle | null>(null);
-  const schedulePanelRef = useRef<SchedulePanelHandle | null>(null);
-
   const [user, setUser] = useState<AuthUser | null>(null);
   const [authChecking, setAuthChecking] = useState(true);
   const [authMessage, setAuthMessage] = useState<string | null>(null);
-  const [activeTab, setActiveTab] = useState<"tasks" | "schedule">("tasks");
-  const [taskStats, setTaskStats] = useState<WorkspaceTaskStats>({ total: 0, completed: 0 });
+  const [activeView, setActiveView] = useState<NavView>("dashboard");
+  const [profilePrefs, setProfilePrefs] = useState<UserProfilePreferences | null>(null);
 
   const [searchInput, setSearchInput] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");
-  const [inspectingFromSearch, setInspectingFromSearch] = useState(false);
 
-  const [tasksSnapshot, setTasksSnapshot] = useState<TaskItem[]>([]);
-  const [eventsSnapshot, setEventsSnapshot] = useState<EventItem[]>([]);
-  const [refreshNonce, setRefreshNonce] = useState(0);
+  const [tasks, setTasks] = useState<TaskItem[]>([]);
+  const [allTasksSnapshot, setAllTasksSnapshot] = useState<TaskItem[]>([]);
+  const [tasksLoading, setTasksLoading] = useState(false);
+  const [tasksError, setTasksError] = useState<string | null>(null);
+  const [taskFeedback, setTaskFeedback] = useState<string | null>(null);
+  const [priorityFilter, setPriorityFilter] = useState<TaskPriority>(TaskPriority.UNSPECIFIED);
+  const [includeCompleted, setIncludeCompleted] = useState(true);
+  const [statusFilter, setStatusFilter] = useState<TaskStatusFilter>("all");
+
+  const [events, setEvents] = useState<EventItem[]>([]);
+  const [eventsLoading, setEventsLoading] = useState(false);
+  const [eventsError, setEventsError] = useState<string | null>(null);
+  const [eventFeedback, setEventFeedback] = useState<string | null>(null);
+  const [selectedDay, setSelectedDay] = useState<string | null>(null);
+
+  const [drawer, setDrawer] = useState<DrawerState>({ kind: "closed" });
+  const [drawerSubmitting, setDrawerSubmitting] = useState(false);
+  const [drawerError, setDrawerError] = useState<string | null>(null);
+
+  const applyAuthenticatedUser = useCallback((signedInUser: AuthUser) => {
+    const prefs = loadUserProfilePreferences(signedInUser.username);
+    setUser(signedInUser);
+    setProfilePrefs(prefs);
+    setActiveView(prefs.defaultView);
+    setIncludeCompleted(prefs.defaultIncludeCompleted);
+    setTasksLoading(true);
+    setEventsLoading(true);
+    setAuthMessage(null);
+  }, []);
 
   useEffect(() => {
     const handle = setTimeout(() => {
@@ -80,8 +117,8 @@ export function TaskBoard({ client, eventClient }: TaskBoardProps) {
 
     getCurrentUser()
       .then((session) => {
-        if (!cancelled) {
-          setUser(session);
+        if (!cancelled && session) {
+          applyAuthenticatedUser(session);
         }
       })
       .catch((err) => {
@@ -98,88 +135,326 @@ export function TaskBoard({ client, eventClient }: TaskBoardProps) {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [applyAuthenticatedUser]);
 
   const handleSessionExpired = useCallback(() => {
     setUser(null);
+    setProfilePrefs(null);
+    setDrawer({ kind: "closed" });
     setAuthMessage("Your session expired. Please sign in again.");
   }, []);
+
+  const fetchTasks = useCallback(
+    async (signal?: { cancelled: boolean }) => {
+      if (!user) {
+        return;
+      }
+      const isUnfiltered =
+        includeCompleted && !debouncedSearch && priorityFilter === TaskPriority.UNSPECIFIED;
+      try {
+        const res = await grpcTaskClient.listTasks({
+          includeCompleted,
+          search: debouncedSearch,
+          priorityFilter,
+        });
+        if (signal?.cancelled) {
+          return;
+        }
+        setTasks(res.tasks);
+        setTasksError(null);
+        if (isUnfiltered) {
+          setAllTasksSnapshot(res.tasks);
+        }
+      } catch (err) {
+        if (signal?.cancelled) {
+          return;
+        }
+        if (isUnauthenticatedError(err)) {
+          handleSessionExpired();
+          return;
+        }
+        setTasksError(getErrorMessage(err, "Failed to load tasks"));
+      } finally {
+        if (!signal?.cancelled) {
+          setTasksLoading(false);
+        }
+      }
+    },
+    [debouncedSearch, grpcTaskClient, handleSessionExpired, includeCompleted, priorityFilter, user]
+  );
+
+  const fetchEvents = useCallback(
+    async (signal?: { cancelled: boolean }) => {
+      if (!user) {
+        return;
+      }
+      try {
+        const res = await grpcEventClient.listEvents({});
+        if (signal?.cancelled) {
+          return;
+        }
+        setEvents(res.events);
+        setEventsError(null);
+      } catch (err) {
+        if (signal?.cancelled) {
+          return;
+        }
+        if (isUnauthenticatedError(err)) {
+          handleSessionExpired();
+          return;
+        }
+        setEventsError(getErrorMessage(err, "Failed to load events"));
+      } finally {
+        if (!signal?.cancelled) {
+          setEventsLoading(false);
+        }
+      }
+    },
+    [grpcEventClient, handleSessionExpired, user]
+  );
+
+  useEffect(() => {
+    if (!user) {
+      return;
+    }
+    let cancelled = false;
+    const isUnfiltered =
+      includeCompleted && !debouncedSearch && priorityFilter === TaskPriority.UNSPECIFIED;
+
+    grpcTaskClient
+      .listTasks({
+        includeCompleted,
+        search: debouncedSearch,
+        priorityFilter,
+      })
+      .then((res) => {
+        if (!cancelled) {
+          setTasks(res.tasks);
+          setTasksError(null);
+          if (isUnfiltered) {
+            setAllTasksSnapshot(res.tasks);
+          }
+        }
+      })
+      .catch((err) => {
+        if (!cancelled) {
+          if (isUnauthenticatedError(err)) {
+            handleSessionExpired();
+          } else {
+            setTasksError(getErrorMessage(err, "Failed to load tasks"));
+          }
+        }
+      })
+      .finally(() => {
+        if (!cancelled) {
+          setTasksLoading(false);
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [debouncedSearch, grpcTaskClient, handleSessionExpired, includeCompleted, priorityFilter, user]);
+
+  useEffect(() => {
+    if (!user) {
+      return;
+    }
+    let cancelled = false;
+
+    grpcEventClient
+      .listEvents({})
+      .then((res) => {
+        if (!cancelled) {
+          setEvents(res.events);
+          setEventsError(null);
+        }
+      })
+      .catch((err) => {
+        if (!cancelled) {
+          if (isUnauthenticatedError(err)) {
+            handleSessionExpired();
+          } else {
+            setEventsError(getErrorMessage(err, "Failed to load events"));
+          }
+        }
+      })
+      .finally(() => {
+        if (!cancelled) {
+          setEventsLoading(false);
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [grpcEventClient, handleSessionExpired, user]);
 
   const handleSignOut = async () => {
     try {
       await logoutSession();
       setUser(null);
+      setProfilePrefs(null);
       setAuthMessage(null);
-      setTaskStats({ total: 0, completed: 0 });
-      setTasksSnapshot([]);
-      setEventsSnapshot([]);
+      setTasks([]);
+      setAllTasksSnapshot([]);
+      setEvents([]);
       setSearchInput("");
       setDebouncedSearch("");
-      setInspectingFromSearch(false);
+      setDrawer({ kind: "closed" });
     } catch (err) {
       setAuthMessage(getErrorMessage(err, "Failed to sign out"));
     }
   };
 
-  const handleClearSearch = () => {
-    setSearchInput("");
-    setDebouncedSearch("");
-    setInspectingFromSearch(false);
+  const openCreateTaskDrawer = (presetPriority?: TaskPriority) => {
+    setDrawerError(null);
+    setTaskFeedback(null);
+    setDrawer({
+      kind: "create-task",
+      presetPriority:
+        presetPriority ?? profilePrefs?.defaultTaskPriority ?? TaskPriority.MEDIUM,
+    });
   };
 
-  const handleQuickToggleTask = async (id: string) => {
+  const openCreateEventDrawer = () => {
+    setDrawerError(null);
+    setEventFeedback(null);
+    setDrawer({ kind: "create-event" });
+  };
+
+  const handleCreateTask = async (payload: {
+    title: string;
+    priority: TaskPriority;
+    dueAtUtc: string;
+  }) => {
+    setDrawerSubmitting(true);
+    setDrawerError(null);
+    try {
+      await grpcTaskClient.createTask(payload);
+      setDrawer({ kind: "closed" });
+      setTaskFeedback("Task added.");
+      await fetchTasks();
+    } catch (err) {
+      if (isUnauthenticatedError(err)) {
+        handleSessionExpired();
+        return;
+      }
+      setDrawerError(getErrorMessage(err, "Failed to create task"));
+    } finally {
+      setDrawerSubmitting(false);
+    }
+  };
+
+  const handleToggleTask = async (id: string) => {
+    setTasksError(null);
+    setTaskFeedback(null);
     try {
       await grpcTaskClient.toggleTask({ id });
-      setRefreshNonce((n) => n + 1);
+      await fetchTasks();
     } catch (err) {
       if (isUnauthenticatedError(err)) {
         handleSessionExpired();
         return;
       }
-      setAuthMessage(getErrorMessage(err, "Failed to toggle task"));
+      setTasksError(getErrorMessage(err, "Failed to toggle task"));
     }
   };
 
-  const handleQuickDeleteTask = async (id: string) => {
+  const handleDeleteTask = async (id: string) => {
+    setTasksError(null);
+    setTaskFeedback(null);
     try {
       await grpcTaskClient.deleteTask({ id });
-      setRefreshNonce((n) => n + 1);
+      if (drawer.kind === "view-task" && drawer.taskId === id) {
+        setDrawer({ kind: "closed" });
+      }
+      setTaskFeedback("Task deleted.");
+      await fetchTasks();
     } catch (err) {
       if (isUnauthenticatedError(err)) {
         handleSessionExpired();
         return;
       }
-      setAuthMessage(getErrorMessage(err, "Failed to delete task"));
+      setTasksError(getErrorMessage(err, "Failed to delete task"));
     }
   };
 
-  const handleQuickDeleteEvent = async (id: string) => {
+  const handleSaveEvent = async (payload: {
+    id?: string;
+    title: string;
+    description: string;
+    location: string;
+    startAtUtc: string;
+    endAtUtc: string;
+  }) => {
+    setDrawerSubmitting(true);
+    setDrawerError(null);
+    try {
+      if (payload.id) {
+        await grpcEventClient.updateEvent({
+          id: payload.id,
+          title: payload.title,
+          description: payload.description,
+          location: payload.location,
+          startAtUtc: payload.startAtUtc,
+          endAtUtc: payload.endAtUtc,
+        });
+        setEventFeedback("Event updated.");
+      } else {
+        await grpcEventClient.createEvent({
+          title: payload.title,
+          description: payload.description,
+          location: payload.location,
+          startAtUtc: payload.startAtUtc,
+          endAtUtc: payload.endAtUtc,
+        });
+        setEventFeedback("Event scheduled.");
+      }
+      setDrawer({ kind: "closed" });
+      await fetchEvents();
+    } catch (err) {
+      if (isUnauthenticatedError(err)) {
+        handleSessionExpired();
+        return;
+      }
+      setDrawerError(
+        getErrorMessage(err, payload.id ? "Failed to update event" : "Failed to schedule event")
+      );
+    } finally {
+      setDrawerSubmitting(false);
+    }
+  };
+
+  const handleDeleteEvent = async (id: string) => {
+    setEventsError(null);
+    setEventFeedback(null);
     try {
       await grpcEventClient.deleteEvent({ id });
-      setRefreshNonce((n) => n + 1);
+      if (
+        (drawer.kind === "view-event" || drawer.kind === "edit-event") &&
+        drawer.eventId === id
+      ) {
+        setDrawer({ kind: "closed" });
+      }
+      setEventFeedback("Event deleted.");
+      await fetchEvents();
     } catch (err) {
       if (isUnauthenticatedError(err)) {
         handleSessionExpired();
         return;
       }
-      setAuthMessage(getErrorMessage(err, "Failed to delete event"));
+      setEventsError(getErrorMessage(err, "Failed to delete event"));
     }
   };
 
-  const handleInspectTaskFromSearch = (task: TaskItem) => {
-    todoPanelRef.current?.openView(task);
-    setInspectingFromSearch(true);
-    setActiveTab("tasks");
-  };
-
-  const handleInspectEventFromSearch = (evt: EventItem, mode: "view" | "edit") => {
-    if (mode === "edit") {
-      schedulePanelRef.current?.openEdit(evt);
-    } else {
-      schedulePanelRef.current?.openView(evt);
+  const handleSavePreferences = (next: UserProfilePreferences) => {
+    if (!user) {
+      return;
     }
-    setInspectingFromSearch(true);
-    setActiveTab("schedule");
+    saveUserProfilePreferences(user.username, next);
+    setProfilePrefs(next);
+    setIncludeCompleted(next.defaultIncludeCompleted);
   };
 
   if (authChecking) {
@@ -196,100 +471,244 @@ export function TaskBoard({ client, eventClient }: TaskBoardProps) {
     return (
       <SignInForm
         initialError={authMessage}
-        onSignedIn={(signedInUser) => {
-          setAuthMessage(null);
-          setUser(signedInUser);
-        }}
+        onSignedIn={(signedInUser) => applyAuthenticatedUser(signedInUser)}
       />
     );
   }
 
+  const statsSource =
+    includeCompleted && !debouncedSearch && priorityFilter === TaskPriority.UNSPECIFIED
+      ? tasks
+      : allTasksSnapshot.length > 0
+        ? allTasksSnapshot
+        : tasks;
+
+  const totalStatsCount = statsSource.length;
+  const completedStatsCount = statsSource.filter((t) => t.completed).length;
   const completionPct =
-    taskStats.total > 0 ? Math.round((taskStats.completed / taskStats.total) * 100) : 0;
+    totalStatsCount > 0 ? Math.round((completedStatsCount / totalStatsCount) * 100) : 0;
   const ringRadius = 15;
   const ringCircumference = 2 * Math.PI * ringRadius;
   const ringOffset = ringCircumference * (1 - completionPct / 100);
-  const avatarInitial = user.username.slice(0, 1).toUpperCase();
 
-  const showUnifiedSearch = Boolean(debouncedSearch) && !inspectingFromSearch;
-  const matchingEvents = eventsSnapshot.filter((evt) => eventMatchesSearch(evt, debouncedSearch));
+  const effectiveDisplayName = profilePrefs?.displayName || user.username;
+  const avatarInitial = effectiveDisplayName.slice(0, 1).toUpperCase();
+  const matchingEvents = events.filter((evt) => eventMatchesSearch(evt, debouncedSearch));
+  const showUnifiedSearch = Boolean(debouncedSearch);
+
+  const activeTaskInDrawer =
+    drawer.kind === "view-task" ? tasks.find((t) => t.id === drawer.taskId) ?? null : null;
+  const activeEventInDrawer =
+    drawer.kind === "view-event" || drawer.kind === "edit-event"
+      ? events.find((e) => e.id === drawer.eventId) ?? null
+      : null;
+
+  const drawerMeta = (() => {
+    if (drawer.kind === "create-task") {
+      return {
+        title: "Create New Task",
+        subtitle: "Add a To-Do item with priority and optional due date",
+        icon: <TaskIcon className={styles.iconTask} width={20} height={20} />,
+      };
+    }
+    if (drawer.kind === "view-task") {
+      return {
+        title: "Task Details",
+        subtitle: "Inspect status, due date, and role actions",
+        icon: <TaskIcon className={styles.iconTask} width={20} height={20} />,
+      };
+    }
+    if (drawer.kind === "create-event") {
+      return {
+        title: "Schedule New Event",
+        subtitle: "Book a meeting or milestone on your timeline",
+        icon: <EventIcon className={styles.iconEvent} width={20} height={20} />,
+      };
+    }
+    if (drawer.kind === "edit-event") {
+      return {
+        title: "Edit Event",
+        subtitle: "Reschedule time or update agenda and location",
+        icon: <EventIcon className={styles.iconEvent} width={20} height={20} />,
+      };
+    }
+    if (drawer.kind === "view-event") {
+      return {
+        title: "Event Details",
+        subtitle: "Review schedule window, location, and notes",
+        icon: <EventIcon className={styles.iconEvent} width={20} height={20} />,
+      };
+    }
+    return { title: "", subtitle: undefined, icon: undefined };
+  })();
 
   return (
-    <section aria-label="Task board" className={styles.card}>
-      <div className={styles.heroBanner}>
-        <div className={styles.heroIdentity}>
-          <span className={styles.avatar} aria-hidden="true">
-            {avatarInitial}
-          </span>
-          <div>
-            <h2 className={styles.heroGreeting}>Hello, {user.username}</h2>
-            <span className={styles.userText}>
-              Signed in as <strong>{user.username}</strong> ({user.role})
+    <section aria-label="Task board" className={styles.workspaceShell}>
+      <h1 className={styles.srOnly}>Nudge</h1>
+      {activeView === "dashboard" && !showUnifiedSearch && (
+        <div className={styles.heroBanner}>
+          <div className={styles.heroIdentity}>
+            <span className={styles.avatar} aria-hidden="true">
+              {avatarInitial}
             </span>
-          </div>
-        </div>
-
-        <div className={styles.heroActions}>
-          <div className={styles.heroProgressWrap} aria-label="Task completion progress">
-            <svg width="38" height="38" viewBox="0 0 38 38" aria-hidden="true">
-              <circle
-                cx="19"
-                cy="19"
-                r={ringRadius}
-                fill="none"
-                stroke="rgba(255,255,255,0.22)"
-                strokeWidth="4"
-              />
-              <circle
-                cx="19"
-                cy="19"
-                r={ringRadius}
-                fill="none"
-                stroke="#38bdf8"
-                strokeWidth="4"
-                strokeLinecap="round"
-                strokeDasharray={ringCircumference}
-                strokeDashoffset={ringOffset}
-                transform="rotate(-90 19 19)"
-              />
-            </svg>
-            <div className={styles.heroProgressLabel}>
-              <span>{taskStats.total > 0 ? "You are on track" : "Ready to plan"}</span>
-              <span className={styles.heroProgressValue}>
-                {completionPct}% ({taskStats.completed}/{taskStats.total})
+            <div>
+              <h2 className={styles.heroGreeting}>Hello, {effectiveDisplayName}</h2>
+              <span className={styles.userText}>
+                Signed in as <strong>{user.username}</strong> ({user.role})
+                {profilePrefs?.jobTitle ? ` · ${profilePrefs.jobTitle}` : ""}
               </span>
             </div>
           </div>
 
-          <button
-            type="button"
-            onClick={() => void handleSignOut()}
-            className={styles.headerSignOutButton}
-          >
-            Sign Out
-          </button>
-        </div>
-      </div>
+          <div className={styles.heroActions}>
+            <div className={styles.heroProgressWrap} aria-label="Task completion progress">
+              <svg width="38" height="38" viewBox="0 0 38 38" aria-hidden="true">
+                <circle
+                  cx="19"
+                  cy="19"
+                  r={ringRadius}
+                  fill="none"
+                  stroke="rgba(255,255,255,0.22)"
+                  strokeWidth="4"
+                />
+                <circle
+                  cx="19"
+                  cy="19"
+                  r={ringRadius}
+                  fill="none"
+                  stroke="#38bdf8"
+                  strokeWidth="4"
+                  strokeLinecap="round"
+                  strokeDasharray={ringCircumference}
+                  strokeDashoffset={ringOffset}
+                  transform="rotate(-90 19 19)"
+                />
+              </svg>
+              <div className={styles.heroProgressLabel}>
+                <span>{totalStatsCount > 0 ? "You are on track" : "Ready to plan"}</span>
+                <span className={styles.heroProgressValue}>
+                  {completionPct}% ({completedStatsCount}/{totalStatsCount})
+                </span>
+              </div>
+            </div>
 
-      <div className={styles.searchHeroBox}>
-        <SearchIcon className={styles.muted} />
-        <input
-          type="search"
-          aria-label="Search tasks and events"
-          placeholder="Search tasks and events..."
-          value={searchInput}
-          onChange={(e) => {
-            setSearchInput(e.target.value);
-            setInspectingFromSearch(false);
+            <button
+              type="button"
+              onClick={() => void handleSignOut()}
+              className={styles.headerSignOutButton}
+            >
+              Sign Out
+            </button>
+          </div>
+        </div>
+      )}
+
+      <nav aria-label="Workspace navigation" className={styles.navBar}>
+        <button
+          type="button"
+          aria-label="Dashboard"
+          aria-current={activeView === "dashboard" ? "page" : undefined}
+          onClick={() => {
+            setSearchInput("");
+            setDebouncedSearch("");
+            setActiveView("dashboard");
           }}
-          className={styles.searchHeroInput}
-        />
-        {searchInput && (
-          <button type="button" onClick={handleClearSearch} className={styles.secondaryButton}>
-            Clear
-          </button>
-        )}
-      </div>
+          className={`${styles.navItem} ${styles.navDashboard} ${activeView === "dashboard" && !showUnifiedSearch ? styles.navItemActive : ""}`}
+        >
+          <DashboardIcon />
+          <span className={styles.navLabel}>Dashboard</span>
+        </button>
+        <button
+          type="button"
+          aria-label="Tasks"
+          aria-current={activeView === "tasks" ? "page" : undefined}
+          onClick={() => {
+            setSearchInput("");
+            setDebouncedSearch("");
+            setActiveView("tasks");
+          }}
+          className={`${styles.navItem} ${styles.navTasks} ${activeView === "tasks" && !showUnifiedSearch ? styles.navItemActive : ""}`}
+        >
+          <TaskIcon />
+          <span className={styles.navLabel}>Tasks</span>
+          <span className={styles.navBadge}>{totalStatsCount}</span>
+        </button>
+        <button
+          type="button"
+          aria-label="Quick create"
+          onClick={() => {
+            setDrawerError(null);
+            if (activeView === "schedule") {
+              setDrawer({ kind: "create-event", switchable: true });
+            } else {
+              setDrawer({
+                kind: "create-task",
+                presetPriority: profilePrefs?.defaultTaskPriority ?? TaskPriority.MEDIUM,
+                switchable: true,
+              });
+            }
+          }}
+          className={styles.navQuickAdd}
+        >
+          <PlusIcon width={18} height={18} />
+          <span className={styles.navQuickAddText}>Quick Add</span>
+        </button>
+        <button
+          type="button"
+          aria-label="Events"
+          aria-current={activeView === "schedule" ? "page" : undefined}
+          onClick={() => {
+            setSearchInput("");
+            setDebouncedSearch("");
+            setActiveView("schedule");
+          }}
+          className={`${styles.navItem} ${styles.navEvents} ${activeView === "schedule" && !showUnifiedSearch ? styles.navItemActive : ""}`}
+        >
+          <EventIcon />
+          <span className={styles.navLabel}>Events</span>
+          <span className={styles.navBadge}>{events.length}</span>
+        </button>
+        <button
+          type="button"
+          aria-label="Profile"
+          aria-current={activeView === "profile" ? "page" : undefined}
+          onClick={() => {
+            setSearchInput("");
+            setDebouncedSearch("");
+            setActiveView("profile");
+          }}
+          className={`${styles.navItem} ${styles.navProfile} ${activeView === "profile" && !showUnifiedSearch ? styles.navItemActive : ""}`}
+        >
+          <UserIcon />
+          <span className={styles.navLabel}>Profile</span>
+        </button>
+      </nav>
+
+      {activeView !== "profile" && (
+        <div className={styles.searchHeroBox}>
+          <SearchIcon className={styles.muted} />
+          <input
+            type="search"
+            aria-label="Search tasks and events"
+            placeholder="Search tasks and events..."
+            value={searchInput}
+            onChange={(e) => setSearchInput(e.target.value)}
+            className={styles.searchHeroInput}
+          />
+          {searchInput && (
+            <button
+              type="button"
+              onClick={() => {
+                setSearchInput("");
+                setDebouncedSearch("");
+              }}
+              className={styles.secondaryButton}
+            >
+              Clear
+            </button>
+          )}
+        </div>
+      )}
 
       {authMessage && (
         <div role="alert" className={styles.alert}>
@@ -297,15 +716,28 @@ export function TaskBoard({ client, eventClient }: TaskBoardProps) {
         </div>
       )}
 
+      {(activeView === "dashboard" || showUnifiedSearch) && (tasksError || eventsError) && (
+        <div role="alert" className={styles.alert}>
+          {tasksError ?? eventsError}
+        </div>
+      )}
+
       {showUnifiedSearch ? (
         <section aria-label="Unified search results" className={styles.searchSectionGroup}>
           <div className={styles.sectionHeader}>
             <h3 className={styles.sectionTitle}>
-              Search results for &ldquo;{debouncedSearch}&rdquo; ({tasksSnapshot.length}{" "}
-              {tasksSnapshot.length === 1 ? "task" : "tasks"} · {matchingEvents.length}{" "}
+              Search results for &ldquo;{debouncedSearch}&rdquo; ({tasks.length}{" "}
+              {tasks.length === 1 ? "task" : "tasks"} · {matchingEvents.length}{" "}
               {matchingEvents.length === 1 ? "event" : "events"})
             </h3>
-            <button type="button" onClick={handleClearSearch} className={styles.linkButton}>
+            <button
+              type="button"
+              onClick={() => {
+                setSearchInput("");
+                setDebouncedSearch("");
+              }}
+              className={styles.linkButton}
+            >
               Clear search
             </button>
           </div>
@@ -313,21 +745,21 @@ export function TaskBoard({ client, eventClient }: TaskBoardProps) {
           <div className={styles.searchSectionBlock} aria-label="Matching tasks">
             <div className={styles.row} style={{ alignItems: "center", gap: "0.45rem" }}>
               <TaskIcon className={styles.iconTask} width={17} height={17} />
-              <strong style={{ color: "#f8fafc" }}>Tasks ({tasksSnapshot.length})</strong>
+              <strong style={{ color: "#f8fafc" }}>Tasks ({tasks.length})</strong>
             </div>
-            {tasksSnapshot.length === 0 ? (
+            {tasks.length === 0 ? (
               <p className={styles.muted} style={{ margin: 0 }}>
                 No matching tasks found.
               </p>
             ) : (
               <ul className={styles.list}>
-                {tasksSnapshot.map((task) => (
+                {tasks.map((task) => (
                   <li key={task.id} className={styles.listItem}>
                     <div className={styles.itemMain}>
                       <input
                         type="checkbox"
                         checked={task.completed}
-                        onChange={() => void handleQuickToggleTask(task.id)}
+                        onChange={() => void handleToggleTask(task.id)}
                         aria-label={`Toggle ${task.title}`}
                         style={{ marginTop: "0.2rem" }}
                       />
@@ -339,8 +771,8 @@ export function TaskBoard({ client, eventClient }: TaskBoardProps) {
                           </span>
                         </div>
                         <div className={styles.itemMetaRow}>
-                          <span className={`${styles.badge} ${priorityBadgeClass[task.priority] ?? styles.badgeMedium}`}>
-                            {priorityLabel[task.priority] ?? "Medium"}
+                          <span className={`${styles.badge} ${taskPriorityBadgeClass[task.priority] ?? styles.badgeMedium}`}>
+                            {taskPriorityLabel[task.priority] ?? "Medium"}
                           </span>
                           {task.dueAtUtc && (
                             <span className={`${styles.badge} ${styles.badgeNeutral}`}>
@@ -353,7 +785,10 @@ export function TaskBoard({ client, eventClient }: TaskBoardProps) {
                     <div className={styles.row} style={{ gap: "0.45rem" }}>
                       <button
                         type="button"
-                        onClick={() => handleInspectTaskFromSearch(task)}
+                        onClick={() => {
+                          setDrawerError(null);
+                          setDrawer({ kind: "view-task", taskId: task.id });
+                        }}
                         aria-label={`View task ${task.title}`}
                         className={`${styles.secondaryButton} ${styles.inlineIconButton}`}
                       >
@@ -363,7 +798,7 @@ export function TaskBoard({ client, eventClient }: TaskBoardProps) {
                       {user.role === "Admin" && (
                         <button
                           type="button"
-                          onClick={() => void handleQuickDeleteTask(task.id)}
+                          onClick={() => void handleDeleteTask(task.id)}
                           aria-label={`Delete ${task.title}`}
                           className={`${styles.dangerButton} ${styles.inlineIconButton}`}
                         >
@@ -414,7 +849,10 @@ export function TaskBoard({ client, eventClient }: TaskBoardProps) {
                     <div className={styles.row} style={{ gap: "0.45rem" }}>
                       <button
                         type="button"
-                        onClick={() => handleInspectEventFromSearch(evt, "view")}
+                        onClick={() => {
+                          setDrawerError(null);
+                          setDrawer({ kind: "view-event", eventId: evt.id });
+                        }}
                         aria-label={`View event ${evt.title}`}
                         className={`${styles.secondaryButton} ${styles.inlineIconButton}`}
                       >
@@ -423,7 +861,10 @@ export function TaskBoard({ client, eventClient }: TaskBoardProps) {
                       </button>
                       <button
                         type="button"
-                        onClick={() => handleInspectEventFromSearch(evt, "edit")}
+                        onClick={() => {
+                          setDrawerError(null);
+                          setDrawer({ kind: "edit-event", eventId: evt.id });
+                        }}
                         aria-label={`Edit event ${evt.title}`}
                         className={`${styles.secondaryButton} ${styles.inlineIconButton}`}
                       >
@@ -433,7 +874,7 @@ export function TaskBoard({ client, eventClient }: TaskBoardProps) {
                       {user.role === "Admin" && (
                         <button
                           type="button"
-                          onClick={() => void handleQuickDeleteEvent(evt.id)}
+                          onClick={() => void handleDeleteEvent(evt.id)}
                           aria-label={`Delete event ${evt.title}`}
                           className={`${styles.dangerButton} ${styles.inlineIconButton}`}
                         >
@@ -448,67 +889,203 @@ export function TaskBoard({ client, eventClient }: TaskBoardProps) {
             )}
           </div>
         </section>
+      ) : activeView === "dashboard" ? (
+        <DashboardView
+          tasks={statsSource}
+          events={events}
+          loadingTasks={tasksLoading}
+          loadingEvents={eventsLoading}
+          onCreateTask={openCreateTaskDrawer}
+          onViewTask={(task) => {
+            setDrawerError(null);
+            setDrawer({ kind: "view-task", taskId: task.id });
+          }}
+          onToggleTask={(id) => void handleToggleTask(id)}
+          onSelectPriorityTasks={(priority) => {
+            setPriorityFilter(priority);
+            setActiveView("tasks");
+          }}
+          onCreateEvent={openCreateEventDrawer}
+          onViewEvent={(evt) => {
+            setDrawerError(null);
+            setDrawer({ kind: "view-event", eventId: evt.id });
+          }}
+          onEditEvent={(evt) => {
+            setDrawerError(null);
+            setDrawer({ kind: "edit-event", eventId: evt.id });
+          }}
+          onNavigateView={(view) => setActiveView(view)}
+        />
+      ) : activeView === "tasks" ? (
+        <TodoPanel
+          tasks={tasks}
+          statsSource={statsSource}
+          loading={tasksLoading}
+          error={tasksError}
+          feedback={taskFeedback}
+          userRole={user.role}
+          hasSearchQuery={Boolean(debouncedSearch)}
+          priorityFilter={priorityFilter}
+          includeCompleted={includeCompleted}
+          statusFilter={statusFilter}
+          onPriorityFilterChange={setPriorityFilter}
+          onIncludeCompletedChange={setIncludeCompleted}
+          onStatusFilterChange={setStatusFilter}
+          onClearFilters={() => {
+            setSearchInput("");
+            setDebouncedSearch("");
+            setPriorityFilter(TaskPriority.UNSPECIFIED);
+            setIncludeCompleted(true);
+            setStatusFilter("all");
+          }}
+          onDismissFeedback={() => setTaskFeedback(null)}
+          onOpenCreate={openCreateTaskDrawer}
+          onOpenView={(task) => {
+            setDrawerError(null);
+            setDrawer({ kind: "view-task", taskId: task.id });
+          }}
+          onToggleTask={(id) => void handleToggleTask(id)}
+          onDeleteTask={(id) => void handleDeleteTask(id)}
+          onSwitchToSchedule={() => setActiveView("schedule")}
+        />
+      ) : activeView === "schedule" ? (
+        <SchedulePanel
+          events={matchingEvents}
+          allEvents={events}
+          loading={eventsLoading}
+          error={eventsError}
+          feedback={eventFeedback}
+          userRole={user.role}
+          selectedDay={selectedDay}
+          onSelectDay={setSelectedDay}
+          onDismissFeedback={() => setEventFeedback(null)}
+          onOpenCreate={openCreateEventDrawer}
+          onOpenView={(evt) => {
+            setDrawerError(null);
+            setDrawer({ kind: "view-event", eventId: evt.id });
+          }}
+          onOpenEdit={(evt) => {
+            setDrawerError(null);
+            setDrawer({ kind: "edit-event", eventId: evt.id });
+          }}
+          onDeleteEvent={(id) => void handleDeleteEvent(id)}
+          onSwitchToTasks={() => setActiveView("tasks")}
+        />
       ) : (
-        <div role="tablist" aria-label="Workspace views" className={styles.tabBar}>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={activeTab === "tasks"}
-            onClick={() => {
-              setActiveTab("tasks");
-              setInspectingFromSearch(false);
-            }}
-            className={`${styles.tab} ${activeTab === "tasks" ? styles.tabActive : ""}`}
-          >
-            <TaskIcon width={16} height={16} />
-            <span>To-Do Tasks</span>
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={activeTab === "schedule"}
-            onClick={() => {
-              setActiveTab("schedule");
-              setInspectingFromSearch(false);
-            }}
-            className={`${styles.tab} ${activeTab === "schedule" ? styles.tabActive : ""}`}
-          >
-            <EventIcon width={16} height={16} />
-            <span>Schedule & Events</span>
-          </button>
-        </div>
+        <ProfilePanel
+          user={user}
+          preferences={profilePrefs ?? loadUserProfilePreferences(user.username)}
+          totalTasks={totalStatsCount}
+          completedTasks={completedStatsCount}
+          totalEvents={events.length}
+          onSavePreferences={handleSavePreferences}
+          onSignOut={() => void handleSignOut()}
+        />
       )}
 
-      <TodoPanel
-        ref={todoPanelRef}
-        user={user}
-        client={grpcTaskClient}
-        searchQuery={debouncedSearch}
-        refreshNonce={refreshNonce}
-        suppressRender={showUnifiedSearch || activeTab !== "tasks"}
-        onSessionExpired={handleSessionExpired}
-        onStatsChange={setTaskStats}
-        onTasksChange={setTasksSnapshot}
-        onSwitchToSchedule={() => {
-          handleClearSearch();
-          setActiveTab("schedule");
+      <Drawer
+        open={drawer.kind !== "closed"}
+        title={drawerMeta.title}
+        subtitle={drawerMeta.subtitle}
+        icon={drawerMeta.icon}
+        onClose={() => {
+          setDrawerError(null);
+          setDrawer({ kind: "closed" });
         }}
-      />
-
-      <SchedulePanel
-        ref={schedulePanelRef}
-        user={user}
-        client={grpcEventClient}
-        searchQuery={debouncedSearch}
-        refreshNonce={refreshNonce}
-        suppressRender={showUnifiedSearch || activeTab !== "schedule"}
-        onSessionExpired={handleSessionExpired}
-        onEventsChange={setEventsSnapshot}
-        onSwitchToTasks={() => {
-          handleClearSearch();
-          setActiveTab("tasks");
-        }}
-      />
+      >
+        {(drawer.kind === "create-task" || drawer.kind === "create-event") && drawer.switchable && (
+          <div className={styles.chipGroup} aria-label="Quick create type" style={{ marginBottom: 0 }}>
+            <button
+              type="button"
+              aria-pressed={drawer.kind === "create-task"}
+              onClick={() => {
+                setDrawerError(null);
+                setDrawer({
+                  kind: "create-task",
+                  presetPriority: profilePrefs?.defaultTaskPriority ?? TaskPriority.MEDIUM,
+                  switchable: true,
+                });
+              }}
+              className={`${styles.chip} ${styles.inlineIconButton} ${drawer.kind === "create-task" ? styles.chipActive : ""}`}
+            >
+              <TaskIcon width={14} height={14} />
+              <span>Task</span>
+            </button>
+            <button
+              type="button"
+              aria-pressed={drawer.kind === "create-event"}
+              onClick={() => {
+                setDrawerError(null);
+                setDrawer({ kind: "create-event", switchable: true });
+              }}
+              className={`${styles.chip} ${styles.inlineIconButton} ${drawer.kind === "create-event" ? styles.chipActive : ""}`}
+            >
+              <EventIcon width={14} height={14} />
+              <span>Event</span>
+            </button>
+          </div>
+        )}
+        {drawer.kind === "create-task" && (
+          <TaskCreateForm
+            key={`create-task-${drawer.presetPriority}`}
+            initialPriority={drawer.presetPriority}
+            submitting={drawerSubmitting}
+            error={drawerError}
+            onSubmit={handleCreateTask}
+            onCancel={() => {
+              setDrawerError(null);
+              setDrawer({ kind: "closed" });
+            }}
+          />
+        )}
+        {drawer.kind === "view-task" && activeTaskInDrawer && (
+          <TaskDetailView
+            task={activeTaskInDrawer}
+            userRole={user.role}
+            onToggle={(id) => void handleToggleTask(id)}
+            onDelete={(id) => void handleDeleteTask(id)}
+          />
+        )}
+        {drawer.kind === "create-event" && (
+          <EventForm
+            key={`create-event-${selectedDay ?? "default"}`}
+            selectedDay={selectedDay}
+            defaultDurationMinutes={profilePrefs?.defaultEventDurationMinutes ?? 60}
+            submitting={drawerSubmitting}
+            error={drawerError}
+            onSubmit={handleSaveEvent}
+            onCancel={() => {
+              setDrawerError(null);
+              setDrawer({ kind: "closed" });
+            }}
+          />
+        )}
+        {drawer.kind === "edit-event" && activeEventInDrawer && (
+          <EventForm
+            key={`edit-event-${activeEventInDrawer.id}`}
+            initialEvent={activeEventInDrawer}
+            defaultDurationMinutes={profilePrefs?.defaultEventDurationMinutes ?? 60}
+            submitting={drawerSubmitting}
+            error={drawerError}
+            onSubmit={handleSaveEvent}
+            onCancel={() => {
+              setDrawerError(null);
+              setDrawer({ kind: "closed" });
+            }}
+          />
+        )}
+        {drawer.kind === "view-event" && activeEventInDrawer && (
+          <EventDetailView
+            event={activeEventInDrawer}
+            userRole={user.role}
+            onEdit={(evt) => {
+              setDrawerError(null);
+              setDrawer({ kind: "edit-event", eventId: evt.id });
+            }}
+            onDelete={(id) => void handleDeleteEvent(id)}
+          />
+        )}
+      </Drawer>
     </section>
   );
 }

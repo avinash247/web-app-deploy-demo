@@ -1,6 +1,6 @@
-# Enterprise Task & Schedule Management Platform (Next.js 16 + .NET 10 gRPC + Envoy)
+# Nudge (`task-event-manager-flow`)
 
-An enterprise-grade reference implementation for **To-Do, Schedule & Event Management** built with **Next.js 16 (React 19 + TypeScript)**, **Connect gRPC-Web**, **.NET 10 gRPC + JSON Transcoding + Swagger**, **HttpOnly Cookie Auth + RBAC**, **Envoy API Gateway**, **MSSQL Server + Redis**, and **Prometheus + Grafana + Splunk-ready logging**, validated by a multi-layer CI testing pyramid.
+An enterprise-grade task, schedule & event workspace (**Next.js 16 + Connect gRPC-Web + .NET 10 gRPC + JSON Transcoding + Swagger + HttpOnly Cookie Auth + Envoy API Gateway + MSSQL Server + Redis + Prometheus/Grafana**), validated by a multi-layer CI testing pyramid.
 
 ---
 
@@ -14,7 +14,10 @@ An enterprise-grade reference implementation for **To-Do, Schedule & Event Manag
   - **Observability**: OpenTelemetry Prometheus `/metrics` (`tasks_operations_total`), `/health/live`, `/health/ready` (DB + Redis ping), and UTC JSON console logging for Splunk.
 - **Frontend (`frontend/`)**:
   - Same-origin Next.js proxy rewrites for `/api/auth/*`, `/api/v1/*`, `/swagger/*`, and gRPC-Web services (`credentials: "include"`).
-  - Sign-In / Sign-Out flow, **To-Do Tasks** (priority, due date, search, priority filter), and **Schedule & Events** (start/end time, location, agenda).
+  - **Adaptive Navigation & Dashboard**: Holistic **Dashboard** overview (live SVG completion progress ring, KPI summary cards, priority focus categories, Tasks & Upcoming Schedule previews), dedicated **Tasks** and **Events** list/timeline views, and **Profile** management (display name, focus title, default view/priority/duration persisted per user in `localStorage` + RBAC capabilities).
+  - **Unified Search & Iconography**: Global 250ms debounced search across **both** To-Do Tasks (gRPC `ListTasks` search) and Scheduled Events, paired with custom SVG icons (`TaskIcon`, `EventIcon`, `DashboardIcon`, `UserIcon`).
+  - **Slide-Over / Bottom-Sheet Drawers**: Separated **View**, **Create**, and **Edit** flows rendered in an accessible `Drawer` (`role="dialog"`, `Escape` & backdrop dismiss), with a mobile-docked **Bottom Navigation Bar + centered `+` Quick-Create CTA** (`<= 768px`, `viewportFit: "cover"`, `env(safe-area-inset-bottom)`) and horizontal **Top Nav Bar** on desktop (`> 768px`).
+  - **Sign-In UX**: Demo quick-fill chips (`Member (alice)` / `Admin (admin)`) and password visibility toggle.
 
 ---
 
@@ -31,8 +34,8 @@ An enterprise-grade reference implementation for **To-Do, Schedule & Event Manag
 │   ├── Tasks.UnitTests/                # xUnit + NSubstitute + Shouldly
 │   └── Tasks.IntegrationTests/         # WebApplicationFactory<Program> + GrpcChannel + Testcontainers (MSSQL/Redis/Postgres)
 ├── frontend/
-│   ├── src/components/                 # TaskBoard.tsx, SignInForm.tsx, TodoPanel.tsx, SchedulePanel.tsx, Workspace.module.css, TaskBoard.test.tsx
-│   ├── src/lib/                        # authClient.ts, grpcClient.ts, errorUtils.ts
+│   ├── src/components/                 # TaskBoard.tsx, DashboardView.tsx, TodoPanel.tsx, SchedulePanel.tsx, ProfilePanel.tsx, Drawer.tsx, Icons.tsx, SignInForm.tsx, Workspace.module.css, TaskBoard.test.tsx
+│   ├── src/lib/                        # authClient.ts, grpcClient.ts, errorUtils.ts, profilePreferences.ts
 │   ├── src/mocks/                      # MSW v3 binary gRPC-Web + auth handlers
 │   ├── e2e/tasks.spec.ts               # Playwright E2E (stubbed & E2E_REAL_BACKEND=1)
 │   ├── lighthouserc.json               # Lighthouse CI budgets & thresholds
