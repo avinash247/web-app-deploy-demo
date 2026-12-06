@@ -1,6 +1,14 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
+import {
+  useCallback,
+  useEffect,
+  useImperativeHandle,
+  useMemo,
+  useState,
+  type FormEvent,
+  type Ref,
+} from "react";
 import type { EventItem } from "@/gen/schedule/v1/events_pb";
 import type { AuthUser } from "@/lib/authClient";
 import { getErrorMessage, isUnauthenticatedError } from "@/lib/errorUtils";
@@ -8,13 +16,18 @@ import { createEventClient, type EventServiceClient } from "@/lib/grpcClient";
 import { EditIcon, EventIcon, EyeIcon, PinIcon, PlusIcon, TrashIcon } from "./Icons";
 import styles from "./Workspace.module.css";
 
+export interface SchedulePanelHandle {
+  openView: (evt: EventItem) => void;
+  openEdit: (evt: EventItem) => void;
+}
+
 interface SchedulePanelProps {
+  ref?: Ref<SchedulePanelHandle>;
   user: AuthUser;
   client?: EventServiceClient;
   searchQuery?: string;
   refreshNonce?: number;
   suppressRender?: boolean;
-  inspectEventTrigger?: { event: EventItem; mode: "view" | "edit"; seq: number } | null;
   onSessionExpired?: () => void;
   onEventsChange?: (events: EventItem[]) => void;
   onSwitchToTasks?: () => void;
@@ -93,12 +106,12 @@ export function eventMatchesSearch(evt: EventItem, query: string): boolean {
 }
 
 export function SchedulePanel({
+  ref,
   user,
   client,
   searchQuery = "",
   refreshNonce = 0,
   suppressRender = false,
-  inspectEventTrigger = null,
   onSessionExpired,
   onEventsChange,
   onSwitchToTasks,
@@ -134,19 +147,24 @@ export function SchedulePanel({
     setEndLocal(toLocalInputValue(new Date(evt.endAtUtc)));
   }, []);
 
-  useEffect(() => {
-    if (inspectEventTrigger) {
-      setError(null);
-      setFeedback(null);
-      if (inspectEventTrigger.mode === "edit") {
-        populateFormFromEvent(inspectEventTrigger.event);
-        setMode("edit");
-      } else {
-        setSelectedEvent(inspectEventTrigger.event);
+  useImperativeHandle(
+    ref,
+    () => ({
+      openView: (evt: EventItem) => {
+        setError(null);
+        setFeedback(null);
+        setSelectedEvent(evt);
         setMode("view");
-      }
-    }
-  }, [inspectEventTrigger, populateFormFromEvent]);
+      },
+      openEdit: (evt: EventItem) => {
+        setError(null);
+        setFeedback(null);
+        populateFormFromEvent(evt);
+        setMode("edit");
+      },
+    }),
+    [populateFormFromEvent]
+  );
 
   const handleFailure = useCallback(
     (err: unknown, fallback: string) => {

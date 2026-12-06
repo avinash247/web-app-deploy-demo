@@ -1,6 +1,15 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import {
+  useCallback,
+  useEffect,
+  useImperativeHandle,
+  useMemo,
+  useRef,
+  useState,
+  type FormEvent,
+  type Ref,
+} from "react";
 import { TaskPriority, type TaskItem } from "@/gen/tasks/v1/tasks_pb";
 import type { AuthUser } from "@/lib/authClient";
 import { getErrorMessage, isUnauthenticatedError } from "@/lib/errorUtils";
@@ -9,13 +18,17 @@ import type { WorkspaceTaskStats } from "./TaskBoard";
 import { EyeIcon, PlusIcon, TaskIcon, TrashIcon } from "./Icons";
 import styles from "./Workspace.module.css";
 
+export interface TodoPanelHandle {
+  openView: (task: TaskItem) => void;
+}
+
 interface TodoPanelProps {
+  ref?: Ref<TodoPanelHandle>;
   user: AuthUser;
   client?: TaskServiceClient;
   searchQuery?: string;
   refreshNonce?: number;
   suppressRender?: boolean;
-  inspectTaskTrigger?: { task: TaskItem; seq: number } | null;
   onSessionExpired: () => void;
   onStatsChange?: (stats: WorkspaceTaskStats) => void;
   onTasksChange?: (tasks: TaskItem[]) => void;
@@ -63,12 +76,12 @@ function isDueSoonOrOverdue(dueAtUtc: string, nowMs: number): boolean {
 }
 
 export function TodoPanel({
+  ref,
   user,
   client,
   searchQuery = "",
   refreshNonce = 0,
   suppressRender = false,
-  inspectTaskTrigger = null,
   onSessionExpired,
   onStatsChange,
   onTasksChange,
@@ -94,13 +107,13 @@ export function TodoPanel({
   const [feedback, setFeedback] = useState<string | null>(null);
   const [nowMs] = useState<number>(() => Date.now());
 
-  useEffect(() => {
-    if (inspectTaskTrigger) {
-      setSelectedTask(inspectTaskTrigger.task);
-      setMode("view");
+  useImperativeHandle(ref, () => ({
+    openView: (task: TaskItem) => {
       setError(null);
-    }
-  }, [inspectTaskTrigger]);
+      setSelectedTask(task);
+      setMode("view");
+    },
+  }));
 
   const handleFailure = useCallback(
     (err: unknown, fallback: string) => {
