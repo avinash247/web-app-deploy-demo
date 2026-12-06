@@ -2,16 +2,25 @@ import { TaskBoard } from "@/components/TaskBoard";
 
 export default function HomePage() {
   return (
-    <main style={{ maxWidth: 720, margin: "0 auto", padding: "3rem 1.5rem" }}>
-      <header style={{ marginBottom: "2rem" }}>
-        <p style={{ color: "#38bdf8", fontSize: "0.875rem", fontWeight: 600, margin: 0 }}>
-          Next.js + .NET 10 gRPC-Web
+    <main style={{ maxWidth: 920, margin: "0 auto", padding: "2.25rem 1.25rem 3.5rem" }}>
+      <header style={{ marginBottom: "1.5rem" }}>
+        <p
+          style={{
+            color: "#7dd3fc",
+            fontSize: "0.8125rem",
+            fontWeight: 700,
+            letterSpacing: "0.06em",
+            textTransform: "uppercase",
+            margin: 0,
+          }}
+        >
+          Next.js 16 · .NET 10 gRPC-Web · Envoy Gateway
         </p>
-        <h1 style={{ fontSize: "2rem", margin: "0.25rem 0 0.5rem" }}>
+        <h1 style={{ fontSize: "2rem", margin: "0.3rem 0 0.45rem", letterSpacing: "-0.02em" }}>
           Enterprise Task Board
         </h1>
-        <p style={{ color: "#94a3b8", margin: 0 }}>
-          Backed by Protobuf contracts, gRPC-Web transport, and layered testing.
+        <p style={{ color: "#cbd5e1", margin: 0, fontSize: "0.95rem" }}>
+          Plan To-Dos, track daily progress, and manage scheduled events with zero-drift Protobuf contracts.
         </p>
       </header>
       <TaskBoard />

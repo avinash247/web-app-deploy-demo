@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useId, useState, type FormEvent } from "react";
 import { loginWithCredentials, type AuthUser } from "@/lib/authClient";
 import { getErrorMessage } from "@/lib/errorUtils";
 import styles from "./Workspace.module.css";
@@ -11,8 +11,10 @@ interface SignInFormProps {
 }
 
 export function SignInForm({ initialError = null, onSignedIn }: SignInFormProps) {
+  const passwordInputId = useId();
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [signingIn, setSigningIn] = useState(false);
   const [error, setError] = useState<string | null>(initialError);
 
@@ -37,10 +39,16 @@ export function SignInForm({ initialError = null, onSignedIn }: SignInFormProps)
     }
   };
 
+  const fillDemoAccount = (demoUser: string, demoPassword: string) => {
+    setUsername(demoUser);
+    setPassword(demoPassword);
+    setError(null);
+  };
+
   return (
-    <section aria-label="Sign in" className={styles.card}>
-      <h2 style={{ margin: "0 0 0.5rem", fontSize: "1.25rem" }}>Sign in to Task Board</h2>
-      <p className={styles.muted} style={{ margin: "0 0 1rem" }}>
+    <section aria-label="Sign in" className={styles.authCard}>
+      <h2 style={{ margin: "0 0 0.45rem", fontSize: "1.35rem" }}>Sign in to Task Board</h2>
+      <p className={styles.muted} style={{ margin: "0 0 1.15rem" }}>
         Protected by HttpOnly cookie authentication and role-based gRPC authorization.
       </p>
 
@@ -57,33 +65,61 @@ export function SignInForm({ initialError = null, onSignedIn }: SignInFormProps)
             type="text"
             aria-label="Username"
             autoComplete="username"
+            placeholder="e.g., alice or admin"
             value={username}
             onChange={(e) => setUsername(e.target.value)}
             disabled={signingIn}
             className={styles.input}
           />
         </label>
-        <label className={styles.label}>
-          Password
-          <input
-            type="password"
-            aria-label="Password"
-            autoComplete="current-password"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            disabled={signingIn}
-            className={styles.input}
-          />
-        </label>
+        <div className={styles.label}>
+          <label htmlFor={passwordInputId}>Password</label>
+          <div className={styles.passwordWrap}>
+            <input
+              id={passwordInputId}
+              type={showPassword ? "text" : "password"}
+              autoComplete="current-password"
+              placeholder="Enter password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              disabled={signingIn}
+              className={`${styles.input} ${styles.flex1}`}
+            />
+            <button
+              type="button"
+              onClick={() => setShowPassword((prev) => !prev)}
+              aria-label={showPassword ? "Hide secret" : "Show secret"}
+              aria-pressed={showPassword}
+              className={styles.secondaryButton}
+            >
+              {showPassword ? "Hide" : "Show"}
+            </button>
+          </div>
+        </div>
         <button type="submit" disabled={signingIn} className={styles.primaryButton}>
           {signingIn ? "Signing in..." : "Sign In"}
         </button>
       </form>
 
-      <p className={styles.muted} style={{ fontSize: "0.8125rem", margin: "1rem 0 0" }}>
-        Demo accounts: <code>alice</code> / <code>AlicePass123!</code> (Member) or{" "}
-        <code>admin</code> / <code>AdminPass123!</code> (Admin)
-      </p>
+      <div className={styles.demoQuickFill}>
+        <span className={styles.muted} style={{ fontSize: "0.78rem" }}>
+          Quick-fill demo account:
+        </span>
+        <button
+          type="button"
+          onClick={() => fillDemoAccount("alice", "AlicePass123!")}
+          className={styles.chip}
+        >
+          Member (alice)
+        </button>
+        <button
+          type="button"
+          onClick={() => fillDemoAccount("admin", "AdminPass123!")}
+          className={styles.chip}
+        >
+          Admin (admin)
+        </button>
+      </div>
     </section>
   );
 }

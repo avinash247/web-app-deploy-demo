@@ -221,9 +221,8 @@ test("Next.js Auth + Role Authorization + To-Do & Schedule CRUD flow", async ({ 
   await expect(page.getByRole("heading", { name: "Enterprise Task Board" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Sign in to Task Board" })).toBeVisible();
 
-  // 1. Sign in as Member (alice) — creates To-Do, cannot delete
-  await page.getByLabel("Username").fill("alice");
-  await page.getByLabel("Password").fill("AlicePass123!");
+  // 1. Sign in as Member (alice) via quick-fill chip — creates To-Do, cannot delete
+  await page.getByRole("button", { name: "Member (alice)" }).click();
   await page.getByRole("button", { name: "Sign In" }).click();
 
   await expect(page.getByText("Signed in as alice (Member)")).toBeVisible();
@@ -236,6 +235,7 @@ test("Next.js Auth + Role Authorization + To-Do & Schedule CRUD flow", async ({ 
   }
 
   const memberTitle = `Member Task ${Date.now()}`;
+  await page.getByRole("button", { name: "New Task" }).click();
   await page.getByLabel("New task title").fill(memberTitle);
   await page.getByRole("button", { name: "Add Task" }).click();
   await expect(page.getByText(memberTitle)).toBeVisible();
@@ -252,10 +252,15 @@ test("Next.js Auth + Role Authorization + To-Do & Schedule CRUD flow", async ({ 
   await expect(page.getByText("Signed in as admin (Admin)")).toBeVisible();
 
   const adminTitle = `Admin E2E Task ${Date.now()}`;
+  await page.getByRole("button", { name: "New Task" }).click();
   await page.getByLabel("New task title").fill(adminTitle);
   await page.getByLabel("Task priority").selectOption(String(TaskPriority.HIGH));
   await page.getByRole("button", { name: "Add Task" }).click();
   await expect(page.getByText(adminTitle)).toBeVisible();
+
+  await page.getByLabel(`View task ${adminTitle}`).click();
+  await expect(page.getByRole("heading", { name: "Task Details" })).toBeVisible();
+  await page.getByRole("button", { name: "← Back to tasks" }).click();
 
   const toggle = page.getByLabel(`Toggle ${adminTitle}`);
   await toggle.click();
@@ -267,20 +272,28 @@ test("Next.js Auth + Role Authorization + To-Do & Schedule CRUD flow", async ({ 
   await page.getByLabel(`Delete ${memberTitle}`).click();
   await expect(page.getByText(memberTitle)).not.toBeVisible();
 
-  // Switch to Schedule & Events tab
-  await page.getByRole("tab", { name: "Schedule & Events" }).click();
+  // Switch to Schedule & Events via cross-tab link
+  await page.getByRole("button", { name: "View in schedule →" }).click();
   const eventTitle = `E2E Architecture Sync ${Date.now()}`;
+  await page.getByRole("button", { name: "New Event" }).click();
   await page.getByLabel("Event title").fill(eventTitle);
   await page.getByLabel("Event location").fill("Room 101");
   await page.getByRole("button", { name: "Schedule Event" }).click();
 
   await expect(page.getByText(eventTitle)).toBeVisible();
-  await expect(page.getByText(/Room 101/)).toBeVisible();
+  await expect(page.getByText("Room 101")).toBeVisible();
 
-  await page.getByLabel(`Edit event ${eventTitle}`).click();
+  // Unified search across Tasks & Events
+  await page.getByLabel("Search tasks and events").fill(eventTitle);
+  await expect(page.getByLabel("Unified search results")).toBeVisible();
+  await page.getByLabel(`View event ${eventTitle}`).click();
+  await expect(page.getByRole("heading", { name: "Event Details" })).toBeVisible();
+
+  await page.getByRole("button", { name: "Edit Event" }).click();
   const updatedEventTitle = `${eventTitle} Updated`;
   await page.getByLabel("Event title").fill(updatedEventTitle);
   await page.getByRole("button", { name: "Save Event" }).click();
+  await page.getByRole("button", { name: "Clear" }).click();
   await expect(page.getByText(updatedEventTitle)).toBeVisible();
 
   await page.getByLabel(`Delete event ${updatedEventTitle}`).click();

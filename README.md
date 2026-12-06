@@ -6,10 +6,10 @@ An enterprise-grade reference implementation for **To-Do, Schedule & Event Manag
 
 ## Architecture Overview
 
-- **API Gateway (`infra/envoy/envoy.yaml`)**: Envoy Proxy on port `8080` routing `/` to Next.js, `/tasks.v1.TaskService/*` & `/schedule.v1.EventService/*` over HTTP/2 + `grpc_web`, `/api/auth/*` (rewritten to `/auth/*`), `/api/v1/*` (gRPC JSON Transcoding), `/swagger`, `/health*`, and `/metrics`.
+- **API Gateway (`infra/envoy/envoy.yaml`)**: Envoy Proxy on port `8080` routing `/` to Next.js, `/tasks.v1.TaskService/*` & `/schedule.v1.EventService/*` over HTTP/2 + `grpc_web`, `/api/auth/*` (rewritten to `/auth/*`), `/api/v1/*` (gRPC JSON Transcoding), `/swagger`, and `/health*` (`/metrics` stays internal to Prometheus on `:5055/metrics` and Envoy admin `:9901`).
 - **Backend (`backend/Tasks.Api`)**:
-  - **gRPC + gRPC-Web + JSON Transcoding + Swagger/OpenAPI** (`/swagger`, `/swagger/v1/swagger.json`) generated from `tasks.proto` and `events.proto`.
-  - **Authentication & Authorization**: `HttpOnly` cookie (`tasks_auth`) backed by `RedisTicketStore` (`ITicketStore`) and Redis DataProtection keys (`MemoryDistributedCache` fallback locally), `[Authorize]` on gRPC services, `OwnerId` isolation, and `[Authorize(Roles = "Admin")]` on `DeleteTask` / `DeleteEvent`.
+  - **gRPC + gRPC-Web + JSON Transcoding + Swagger/OpenAPI** (`/swagger`, `/swagger/v1/swagger.json`, controlled by `Swagger:Enabled` defaulting to `Development`) generated from `tasks.proto` and `events.proto`.
+  - **Authentication & Authorization**: `HttpOnly` cookie (`tasks_auth`) backed by `RedisTicketStore` (`ITicketStore`) and Redis DataProtection keys (`MemoryDistributedCache` fallback locally), fixed-window rate limiting on `/auth/login`, `Origin` allowlist CSRF guard on state-changing requests, fail-fast on missing `Auth:Users` outside `Development`, `[Authorize]` on gRPC services, `OwnerId` isolation, and `[Authorize(Roles = "Admin")]` on `DeleteTask` / `DeleteEvent`.
   - **Persistence**: MSSQL Server (`ConnectionStrings:SqlServer`), PostgreSQL (`ConnectionStrings:Postgres`), or SQLite fallback (`ConnectionStrings:Sqlite`).
   - **Observability**: OpenTelemetry Prometheus `/metrics` (`tasks_operations_total`), `/health/live`, `/health/ready` (DB + Redis ping), and UTC JSON console logging for Splunk.
 - **Frontend (`frontend/`)**:
@@ -31,8 +31,8 @@ An enterprise-grade reference implementation for **To-Do, Schedule & Event Manag
 │   ├── Tasks.UnitTests/                # xUnit + NSubstitute + Shouldly
 │   └── Tasks.IntegrationTests/         # WebApplicationFactory<Program> + GrpcChannel + Testcontainers (MSSQL/Redis/Postgres)
 ├── frontend/
-│   ├── src/components/                 # TaskBoard.tsx, SchedulePanel.tsx, TaskBoard.test.tsx
-│   ├── src/lib/                        # authClient.ts, grpcClient.ts
+│   ├── src/components/                 # TaskBoard.tsx, SignInForm.tsx, TodoPanel.tsx, SchedulePanel.tsx, Workspace.module.css, TaskBoard.test.tsx
+│   ├── src/lib/                        # authClient.ts, grpcClient.ts, errorUtils.ts
 │   ├── src/mocks/                      # MSW v3 binary gRPC-Web + auth handlers
 │   ├── e2e/tasks.spec.ts               # Playwright E2E (stubbed & E2E_REAL_BACKEND=1)
 │   ├── lighthouserc.json               # Lighthouse CI budgets & thresholds
@@ -60,7 +60,7 @@ Every push to `main` and pull request to `main` enforces the following sequentia
 
 | Gate (Job) | Triggers | Tools & Checks | Pass Criteria / Artifacts |
 | :--- | :--- | :--- | :--- |
-| **`proto-contract`** | `push`, `pull_request` | `buf lint`, `buf generate`, `git diff --exit-code frontend/src/gen`, `buf breaking` (on PRs against `refs/remotes/origin/${{ github.base_ref }}`) | Zero Buf lint errors, zero uncommitted TS codegen drift, and no backwards-incompatible `.proto` changes. |
+| **`proto-contract`** | `push`, `pull_request` | `buf lint`, `buf generate`, `git diff --exit-code frontend/src/gen`, `buf breaking` (on PRs against `refs/remotes/origin/${{ github.base_ref }}`), `envoy --mode validate` | Zero Buf lint errors, zero uncommitted TS codegen drift, backwards-compatible `.proto` changes, and valid Envoy gateway config. |
 | **`backend-tests`** | `push`, `pull_request` | `.NET 10` Release build, `dotnet list ... --vulnerable --include-transitive`, `Tasks.UnitTests` (`xUnit` + `NSubstitute` + `Shouldly`), `Tasks.IntegrationTests` (`WebApplicationFactory` + `GrpcChannel` + gRPC-Web CORS + Swagger/JSON transcoding + `Testcontainers.MsSql` / `Redis` / `Postgres`) | `0` vulnerable packages, 100% unit & integration tests passing, XPlat Cobertura coverage + `.trx` reports uploaded (`backend-test-results`). |
 | **`frontend-tests`** | `push`, `pull_request` | `npm audit --omit=dev --audit-level=high`, ESLint (`npm run lint`), TypeScript (`npm run typecheck`), `Vitest 5` + RTL + `MSW v3` (`npm run test:coverage`), `Next.js 16` production build (`npm run build`), `Playwright` Chromium E2E (`npm run test:e2e`, network-stubbed) | `0` high/critical prod npm vulnerabilities, `0` lint/TS errors, coverage thresholds (`>= 80%` lines/functions/statements, `>= 75%` branches), green production build & E2E, coverage + Playwright artifacts uploaded (`frontend-test-results`). |
 | **`fullstack-e2e`** | `push`, `pull_request` (needs `backend-tests`, `frontend-tests`) | Boots live `.NET 10 Tasks.Api` (polls `/healthz`), builds & starts `Next.js 16`, runs live `Playwright` (`E2E_REAL_BACKEND=1`) verifying `HttpOnly` `tasks_auth` cookie + RBAC + CRUD, then runs **Lighthouse CI** (`@lhci/cli`, 3 runs against `next start`) | Live E2E passes; Lighthouse enforces `accessibility >= 0.95`, `best-practices >= 0.95`, `seo >= 0.90`, `CLS <= 0.1` (`performance >= 0.85` & `LCP <= 2500ms` warnings). Uploads `lighthouse-report` (and diagnostics on failure). |
@@ -128,3 +128,9 @@ Every push to `main` and pull request to `main` enforces the following sequentia
 **Seeded Demo Credentials** (override via `Auth:Users` in configuration/secrets for production):
 - **Member** (`alice` / `AlicePass123!`): Creates, lists, searches, and updates own tasks & events; cannot delete (`PermissionDenied`).
 - **Admin** (`admin` / `AdminPass123!`): Full visibility and CRUD including `DeleteTask` and `DeleteEvent`.
+
+---
+
+## Architecture Comparison & Strengths Review
+
+See [docs/architecture-comparison.md](docs/architecture-comparison.md) for a benchmark of **features**, **deployment strategies**, **testing frameworks**, **what this platform does best**, and recommended next milestones for enterprise production scale.
