@@ -8,7 +8,8 @@ import {
   type NavView,
   type UserProfilePreferences,
 } from "@/lib/profilePreferences";
-import { UserIcon } from "./Icons";
+import { Drawer } from "./Drawer";
+import { DashboardIcon, UserIcon } from "./Icons";
 import styles from "./Workspace.module.css";
 
 interface ProfilePanelProps {
@@ -43,6 +44,7 @@ export function ProfilePanel({
     preferences.defaultIncludeCompleted
   );
   const [savedNotice, setSavedNotice] = useState<string | null>(null);
+  const [aboutOpen, setAboutOpen] = useState(false);
 
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
@@ -82,9 +84,18 @@ export function ProfilePanel({
           <UserIcon className={styles.iconTask} width={18} height={18} />
           <h3 className={styles.sectionTitle}>Profile & Workspace Settings</h3>
         </div>
-        <button type="button" onClick={onSignOut} className={styles.dangerButton}>
-          Sign Out
-        </button>
+        <div className={styles.row} style={{ alignItems: "center" }}>
+          <button
+            type="button"
+            onClick={() => setAboutOpen(true)}
+            className={styles.secondaryButton}
+          >
+            About & Activity
+          </button>
+          <button type="button" onClick={onSignOut} className={styles.dangerButton}>
+            Sign Out
+          </button>
+        </div>
       </div>
 
       {savedNotice && (
@@ -234,6 +245,49 @@ export function ProfilePanel({
           </li>
         </ul>
       </div>
+
+      <Drawer
+        open={aboutOpen}
+        title="About Nudge"
+        subtitle="Codename: task-event-manager-flow"
+        icon={<DashboardIcon className={styles.iconTask} width={20} height={20} />}
+        onClose={() => setAboutOpen(false)}
+      >
+        <div className={styles.viewCard}>
+          <p className={styles.muted} style={{ margin: 0 }}>
+            Plan To-Dos, track daily progress, and manage scheduled events with zero-drift Protobuf contracts.
+          </p>
+
+          <div className={styles.detailGrid}>
+            <div>
+              <span className={styles.detailLabel}>Application</span>
+              <span className={styles.detailValue}>Nudge</span>
+            </div>
+            <div>
+              <span className={styles.detailLabel}>Codename</span>
+              <span className={styles.detailValue}>task-event-manager-flow</span>
+            </div>
+            <div>
+              <span className={styles.detailLabel}>Frontend & Transport</span>
+              <span className={styles.detailValue}>Next.js 16 · Connect gRPC-Web</span>
+            </div>
+            <div>
+              <span className={styles.detailLabel}>Backend & Gateway</span>
+              <span className={styles.detailValue}>.NET 10 gRPC · Envoy Gateway</span>
+            </div>
+            <div>
+              <span className={styles.detailLabel}>Tasks Tracked</span>
+              <span className={styles.detailValue}>
+                {totalTasks} ({completionRate} complete)
+              </span>
+            </div>
+            <div>
+              <span className={styles.detailLabel}>Scheduled Events</span>
+              <span className={styles.detailValue}>{totalEvents}</span>
+            </div>
+          </div>
+        </div>
+      </Drawer>
     </div>
   );
 }

@@ -543,62 +543,65 @@ export function TaskBoard({ client, eventClient }: TaskBoardProps) {
   })();
 
   return (
-    <section aria-label="Task board" className={styles.card}>
-      <div className={styles.heroBanner}>
-        <div className={styles.heroIdentity}>
-          <span className={styles.avatar} aria-hidden="true">
-            {avatarInitial}
-          </span>
-          <div>
-            <h2 className={styles.heroGreeting}>Hello, {effectiveDisplayName}</h2>
-            <span className={styles.userText}>
-              Signed in as <strong>{user.username}</strong> ({user.role})
-              {profilePrefs?.jobTitle ? ` · ${profilePrefs.jobTitle}` : ""}
+    <section aria-label="Task board" className={styles.workspaceShell}>
+      <h1 className={styles.srOnly}>Nudge</h1>
+      {activeView === "dashboard" && !showUnifiedSearch && (
+        <div className={styles.heroBanner}>
+          <div className={styles.heroIdentity}>
+            <span className={styles.avatar} aria-hidden="true">
+              {avatarInitial}
             </span>
-          </div>
-        </div>
-
-        <div className={styles.heroActions}>
-          <div className={styles.heroProgressWrap} aria-label="Task completion progress">
-            <svg width="38" height="38" viewBox="0 0 38 38" aria-hidden="true">
-              <circle
-                cx="19"
-                cy="19"
-                r={ringRadius}
-                fill="none"
-                stroke="rgba(255,255,255,0.22)"
-                strokeWidth="4"
-              />
-              <circle
-                cx="19"
-                cy="19"
-                r={ringRadius}
-                fill="none"
-                stroke="#38bdf8"
-                strokeWidth="4"
-                strokeLinecap="round"
-                strokeDasharray={ringCircumference}
-                strokeDashoffset={ringOffset}
-                transform="rotate(-90 19 19)"
-              />
-            </svg>
-            <div className={styles.heroProgressLabel}>
-              <span>{totalStatsCount > 0 ? "You are on track" : "Ready to plan"}</span>
-              <span className={styles.heroProgressValue}>
-                {completionPct}% ({completedStatsCount}/{totalStatsCount})
+            <div>
+              <h2 className={styles.heroGreeting}>Hello, {effectiveDisplayName}</h2>
+              <span className={styles.userText}>
+                Signed in as <strong>{user.username}</strong> ({user.role})
+                {profilePrefs?.jobTitle ? ` · ${profilePrefs.jobTitle}` : ""}
               </span>
             </div>
           </div>
 
-          <button
-            type="button"
-            onClick={() => void handleSignOut()}
-            className={styles.headerSignOutButton}
-          >
-            Sign Out
-          </button>
+          <div className={styles.heroActions}>
+            <div className={styles.heroProgressWrap} aria-label="Task completion progress">
+              <svg width="38" height="38" viewBox="0 0 38 38" aria-hidden="true">
+                <circle
+                  cx="19"
+                  cy="19"
+                  r={ringRadius}
+                  fill="none"
+                  stroke="rgba(255,255,255,0.22)"
+                  strokeWidth="4"
+                />
+                <circle
+                  cx="19"
+                  cy="19"
+                  r={ringRadius}
+                  fill="none"
+                  stroke="#38bdf8"
+                  strokeWidth="4"
+                  strokeLinecap="round"
+                  strokeDasharray={ringCircumference}
+                  strokeDashoffset={ringOffset}
+                  transform="rotate(-90 19 19)"
+                />
+              </svg>
+              <div className={styles.heroProgressLabel}>
+                <span>{totalStatsCount > 0 ? "You are on track" : "Ready to plan"}</span>
+                <span className={styles.heroProgressValue}>
+                  {completionPct}% ({completedStatsCount}/{totalStatsCount})
+                </span>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => void handleSignOut()}
+              className={styles.headerSignOutButton}
+            >
+              Sign Out
+            </button>
+          </div>
         </div>
-      </div>
+      )}
 
       <nav aria-label="Workspace navigation" className={styles.navBar}>
         <button
@@ -681,29 +684,31 @@ export function TaskBoard({ client, eventClient }: TaskBoardProps) {
         </button>
       </nav>
 
-      <div className={styles.searchHeroBox}>
-        <SearchIcon className={styles.muted} />
-        <input
-          type="search"
-          aria-label="Search tasks and events"
-          placeholder="Search tasks and events..."
-          value={searchInput}
-          onChange={(e) => setSearchInput(e.target.value)}
-          className={styles.searchHeroInput}
-        />
-        {searchInput && (
-          <button
-            type="button"
-            onClick={() => {
-              setSearchInput("");
-              setDebouncedSearch("");
-            }}
-            className={styles.secondaryButton}
-          >
-            Clear
-          </button>
-        )}
-      </div>
+      {activeView !== "profile" && (
+        <div className={styles.searchHeroBox}>
+          <SearchIcon className={styles.muted} />
+          <input
+            type="search"
+            aria-label="Search tasks and events"
+            placeholder="Search tasks and events..."
+            value={searchInput}
+            onChange={(e) => setSearchInput(e.target.value)}
+            className={styles.searchHeroInput}
+          />
+          {searchInput && (
+            <button
+              type="button"
+              onClick={() => {
+                setSearchInput("");
+                setDebouncedSearch("");
+              }}
+              className={styles.secondaryButton}
+            >
+              Clear
+            </button>
+          )}
+        </div>
+      )}
 
       {authMessage && (
         <div role="alert" className={styles.alert}>

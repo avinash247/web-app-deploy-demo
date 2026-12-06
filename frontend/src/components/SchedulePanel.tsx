@@ -97,6 +97,8 @@ interface SchedulePanelProps {
   onSwitchToTasks: () => void;
 }
 
+type EventScopeFilter = "all" | "upcoming" | "past";
+
 export function SchedulePanel({
   events,
   allEvents,
@@ -114,10 +116,42 @@ export function SchedulePanel({
   onSwitchToTasks,
 }: SchedulePanelProps) {
   const weekDays = useMemo(() => buildWeekStrip(), []);
+  const [scope, setScope] = useState<EventScopeFilter>("all");
+  const [nowMs] = useState<number>(() => Date.now());
+  const todayKey = useMemo(() => toLocalDayKey(new Date(nowMs)), [nowMs]);
 
-  const visibleEvents = selectedDay
-    ? events.filter((evt) => toLocalDayKey(new Date(evt.startAtUtc)) === selectedDay)
-    : events;
+  const scopedEvents = events
+    .filter((evt) => !selectedDay || toLocalDayKey(new Date(evt.startAtUtc)) === selectedDay)
+    .filter((evt) => {
+      const endMs = new Date(evt.endAtUtc).getTime();
+      if (scope === "upcoming") {
+        return endMs >= nowMs;
+      }
+      if (scope === "past") {
+        return endMs < nowMs;
+      }
+      return true;
+    })
+    .sort((a, b) => new Date(a.startAtUtc).getTime() - new Date(b.startAtUtc).getTime());
+
+  const groupedByDay = useMemo(() => {
+    const groups: Array<{ dayKey: string; label: string; items: EventItem[] }> = [];
+    for (const evt of scopedEvents) {
+      const startDate = new Date(evt.startAtUtc);
+      const dayKey = toLocalDayKey(startDate);
+      const dayLabel =
+        dayKey === todayKey
+          ? `Today · ${startDate.toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" })}`
+          : startDate.toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" });
+      const existing = groups.find((g) => g.dayKey === dayKey);
+      if (existing) {
+        existing.items.push(evt);
+      } else {
+        groups.push({ dayKey, label: dayLabel, items: [evt] });
+      }
+    }
+    return groups;
+  }, [scopedEvents, todayKey]);
 
   return (
     <div aria-label="Schedule and events">
@@ -151,8 +185,10 @@ export function SchedulePanel({
           <span className={styles.dayName}>View</span>
           <span className={styles.dayNumber}>All</span>
         </button>
-        {weekDays.map((day) => {
-          const hasEvents = allEvents.some((evt) => toLocalDayKey(new Date(evt.startAtUtc)) === day.key);
+        {weekDays.map((day, idx) => {
+          const dayCount = allEvents.filter(
+            (evt) => toLocalDayKey(new Date(evt.startAtUtc)) === day.key
+          ).length;
           const isActive = selectedDay === day.key;
           return (
             <button
@@ -163,12 +199,39 @@ export function SchedulePanel({
               onClick={() => onSelectDay(isActive ? null : day.key)}
               className={`${styles.dayPill} ${isActive ? styles.dayPillActive : ""}`}
             >
-              <span className={styles.dayName}>{day.weekday}</span>
+              <span className={styles.dayName}>{idx === 0 ? "Today" : day.weekday}</span>
               <span className={styles.dayNumber}>{day.dayNum}</span>
-              {hasEvents && <span className={styles.dayDot} aria-hidden="true" />}
+              {dayCount > 0 && <span className={styles.dayDot} aria-hidden="true" />}
             </button>
           );
         })}
+      </div>
+
+      <div className={styles.chipGroup} aria-label="Schedule scope filters">
+        <button
+          type="button"
+          aria-pressed={scope === "all"}
+          onClick={() => setScope("all")}
+          className={`${styles.chip} ${scope === "all" ? styles.chipActive : ""}`}
+        >
+          All Events
+        </button>
+        <button
+          type="button"
+          aria-pressed={scope === "upcoming"}
+          onClick={() => setScope("upcoming")}
+          className={`${styles.chip} ${scope === "upcoming" ? styles.chipActive : ""}`}
+        >
+          Upcoming
+        </button>
+        <button
+          type="button"
+          aria-pressed={scope === "past"}
+          onClick={() => setScope("past")}
+          className={`${styles.chip} ${scope === "past" ? styles.chipActive : ""}`}
+        >
+          Past
+        </button>
       </div>
 
       {feedback && (
@@ -193,19 +256,28 @@ export function SchedulePanel({
 
       <div className={styles.toolbar}>
         <span className={styles.muted}>
-          {visibleEvents.length} {visibleEvents.length === 1 ? "scheduled event" : "scheduled events"}
+          {scopedEvents.length} {scopedEvents.length === 1 ? "scheduled event" : "scheduled events"}
         </span>
       </div>
 
       {loading ? (
         <p className={styles.muted}>Loading events...</p>
-      ) : visibleEvents.length === 0 ? (
-        selectedDay ? (
+      ) : scopedEvents.length === 0 ? (
+        selectedDay || scope !== "all" ? (
           <div className={styles.emptyState}>
             <p className={styles.muted} style={{ margin: 0 }}>
-              No events scheduled for {selectedDay}.
+              {selectedDay
+                ? `No events scheduled for ${selectedDay}.`
+                : "No events match this schedule filter."}
             </p>
-            <button type="button" onClick={() => onSelectDay(null)} className={styles.secondaryButton}>
+            <button
+              type="button"
+              onClick={() => {
+                onSelectDay(null);
+                setScope("all");
+              }}
+              className={styles.secondaryButton}
+            >
               Show all dates
             </button>
           </div>
@@ -213,82 +285,104 @@ export function SchedulePanel({
           <p className={styles.muted}>No events scheduled yet. Use New Event above to schedule one!</p>
         )
       ) : (
-        <ul className={styles.list}>
-          {visibleEvents.map((evt) => {
-            const startDate = new Date(evt.startAtUtc);
-            const endDate = new Date(evt.endAtUtc);
-            const timeLabel = startDate.toLocaleTimeString([], {
-              hour: "2-digit",
-              minute: "2-digit",
-            });
-            const duration = formatEventDuration(evt.startAtUtc, evt.endAtUtc);
+        <div style={{ display: "grid", gap: "0.75rem" }}>
+          {groupedByDay.map((group) => (
+            <div key={group.dayKey}>
+              <h4 className={styles.dayGroupHeader}>{group.label}</h4>
+              <ul className={styles.list}>
+                {group.items.map((evt) => {
+                  const startDate = new Date(evt.startAtUtc);
+                  const endDate = new Date(evt.endAtUtc);
+                  const startMs = startDate.getTime();
+                  const endMs = endDate.getTime();
+                  const statusLabel =
+                    nowMs >= startMs && nowMs <= endMs
+                      ? "Live Now"
+                      : startMs > nowMs
+                        ? "Upcoming"
+                        : "Ended";
+                  const statusBadgeClass =
+                    statusLabel === "Live Now"
+                      ? styles.badgeLive
+                      : statusLabel === "Upcoming"
+                        ? styles.badgeUpcoming
+                        : styles.badgeNeutral;
+                  const timeLabel = startDate.toLocaleTimeString([], {
+                    hour: "2-digit",
+                    minute: "2-digit",
+                  });
+                  const duration = formatEventDuration(evt.startAtUtc, evt.endAtUtc);
 
-            return (
-              <li key={evt.id} className={styles.timelineRow}>
-                <div className={styles.timelineTime}>{timeLabel}</div>
-                <div className={styles.timelineCard}>
-                  <div style={{ display: "grid", gap: "0.3rem", flex: "1 1 220px", minWidth: 0 }}>
-                    <div className={styles.itemMetaRow}>
-                      <EventIcon className={styles.iconEvent} width={15} height={15} />
-                      <strong className={styles.titleActive}>{evt.title}</strong>
-                      {duration && (
-                        <span className={`${styles.badge} ${styles.badgeNeutral}`}>{duration}</span>
-                      )}
-                    </div>
-                    <span className={styles.muted} style={{ fontSize: "0.8125rem" }}>
-                      {startDate.toLocaleString()} – {endDate.toLocaleString()}
-                    </span>
-                    {evt.location && (
-                      <span
-                        className={styles.muted}
-                        style={{ fontSize: "0.8125rem", display: "inline-flex", alignItems: "center", gap: "0.3rem" }}
-                      >
-                        <PinIcon />
-                        <span>{evt.location}</span>
-                      </span>
-                    )}
-                    {evt.description && (
-                      <span className={styles.muted} style={{ fontSize: "0.8125rem" }}>
-                        {evt.description}
-                      </span>
-                    )}
-                  </div>
-                  <div className={styles.row} style={{ gap: "0.45rem" }}>
-                    <button
-                      type="button"
-                      onClick={() => onOpenView(evt)}
-                      aria-label={`View event ${evt.title}`}
-                      className={`${styles.secondaryButton} ${styles.inlineIconButton}`}
-                    >
-                      <EyeIcon />
-                      <span>View</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => onOpenEdit(evt)}
-                      aria-label={`Edit event ${evt.title}`}
-                      className={`${styles.secondaryButton} ${styles.inlineIconButton}`}
-                    >
-                      <EditIcon />
-                      <span>Edit</span>
-                    </button>
-                    {userRole === "Admin" && (
-                      <button
-                        type="button"
-                        onClick={() => onDeleteEvent(evt.id)}
-                        aria-label={`Delete event ${evt.title}`}
-                        className={`${styles.dangerButton} ${styles.inlineIconButton}`}
-                      >
-                        <TrashIcon />
-                        <span>Delete</span>
-                      </button>
-                    )}
-                  </div>
-                </div>
-              </li>
-            );
-          })}
-        </ul>
+                  return (
+                    <li key={evt.id} className={styles.timelineRow}>
+                      <div className={styles.timelineTime}>{timeLabel}</div>
+                      <div className={styles.timelineCard}>
+                        <div style={{ display: "grid", gap: "0.3rem", flex: "1 1 220px", minWidth: 0 }}>
+                          <div className={styles.itemMetaRow}>
+                            <EventIcon className={styles.iconEvent} width={15} height={15} />
+                            <strong className={styles.titleActive}>{evt.title}</strong>
+                            <span className={`${styles.badge} ${statusBadgeClass}`}>{statusLabel}</span>
+                            {duration && (
+                              <span className={`${styles.badge} ${styles.badgeNeutral}`}>{duration}</span>
+                            )}
+                          </div>
+                          <span className={styles.muted} style={{ fontSize: "0.8125rem" }}>
+                            {startDate.toLocaleString()} – {endDate.toLocaleString()}
+                          </span>
+                          {evt.location && (
+                            <span
+                              className={styles.muted}
+                              style={{ fontSize: "0.8125rem", display: "inline-flex", alignItems: "center", gap: "0.3rem" }}
+                            >
+                              <PinIcon />
+                              <span>{evt.location}</span>
+                            </span>
+                          )}
+                          {evt.description && (
+                            <span className={styles.muted} style={{ fontSize: "0.8125rem" }}>
+                              {evt.description}
+                            </span>
+                          )}
+                        </div>
+                        <div className={styles.row} style={{ gap: "0.45rem" }}>
+                          <button
+                            type="button"
+                            onClick={() => onOpenView(evt)}
+                            aria-label={`View event ${evt.title}`}
+                            className={`${styles.secondaryButton} ${styles.inlineIconButton}`}
+                          >
+                            <EyeIcon />
+                            <span>View</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => onOpenEdit(evt)}
+                            aria-label={`Edit event ${evt.title}`}
+                            className={`${styles.secondaryButton} ${styles.inlineIconButton}`}
+                          >
+                            <EditIcon />
+                            <span>Edit</span>
+                          </button>
+                          {userRole === "Admin" && (
+                            <button
+                              type="button"
+                              onClick={() => onDeleteEvent(evt.id)}
+                              aria-label={`Delete event ${evt.title}`}
+                              className={`${styles.dangerButton} ${styles.inlineIconButton}`}
+                            >
+                              <TrashIcon />
+                              <span>Delete</span>
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          ))}
+        </div>
       )}
     </div>
   );

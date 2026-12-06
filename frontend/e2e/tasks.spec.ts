@@ -245,8 +245,10 @@ test("Next.js Auth + Role Authorization + To-Do & Schedule CRUD flow", async ({ 
 
   await nav.getByRole("button", { name: "Tasks", exact: true }).click();
   await expect(page.getByText(memberTitle)).toBeVisible();
+  await expect(page.getByRole("heading", { name: /^Hello,/ })).toHaveCount(0);
   await expect(page.getByLabel(`Delete ${memberTitle}`)).toHaveCount(0);
 
+  await nav.getByRole("button", { name: "Profile", exact: true }).click();
   await page.getByRole("button", { name: "Sign Out" }).click();
   await expect(page.getByRole("heading", { name: "Sign in to Nudge" })).toBeVisible();
 
@@ -258,11 +260,19 @@ test("Next.js Auth + Role Authorization + To-Do & Schedule CRUD flow", async ({ 
   await expect(page.getByText("Signed in as admin (Admin)")).toBeVisible();
   await expect(page.getByLabel("Dashboard overview")).toBeVisible();
 
-  // Verify Profile Management nav view
+  // Verify Profile Management nav view + About & Activity dialog
   await nav.getByRole("button", { name: "Profile", exact: true }).click();
+  await page.getByRole("button", { name: "About & Activity" }).click();
+  const aboutDialog = page.getByRole("dialog");
+  await expect(aboutDialog.getByRole("heading", { name: "About Nudge" })).toBeVisible();
+  await expect(aboutDialog.getByText("task-event-manager-flow", { exact: true })).toBeVisible();
+  await aboutDialog.getByRole("button", { name: "Close drawer" }).click();
+
   await page.getByLabel("Display name").fill("Admin Lead");
   await page.getByRole("button", { name: "Save Profile" }).click();
+  await nav.getByRole("button", { name: "Dashboard", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Hello, Admin Lead" })).toBeVisible();
+  await nav.getByRole("button", { name: "Profile", exact: true }).click();
   await page.getByRole("button", { name: "Reset Defaults" }).click();
 
   // Switch to Tasks nav page & exercise Create/View Drawers + Delete

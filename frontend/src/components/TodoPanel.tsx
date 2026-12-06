@@ -6,6 +6,7 @@ import { EyeIcon, PlusIcon, TaskIcon, TrashIcon } from "./Icons";
 import styles from "./Workspace.module.css";
 
 export type TaskStatusFilter = "all" | "active" | "due-soon";
+export type TaskSortBy = "newest" | "priority" | "due";
 
 export const taskPriorityLabel: Record<number, string> = {
   [TaskPriority.LOW]: "Low",
@@ -89,11 +90,27 @@ export function TodoPanel({
   onSwitchToSchedule,
 }: TodoPanelProps) {
   const [nowMs] = useState<number>(() => Date.now());
+  const [sortBy, setSortBy] = useState<TaskSortBy>("newest");
 
-  const visibleTasks =
+  const filteredTasks =
     statusFilter === "due-soon"
       ? tasks.filter((t) => !t.completed && isDueSoonOrOverdue(t.dueAtUtc, nowMs))
       : tasks;
+
+  const visibleTasks = [...filteredTasks].sort((a, b) => {
+    if (sortBy === "priority") {
+      return (b.priority || 0) - (a.priority || 0);
+    }
+    if (sortBy === "due") {
+      const aDue = a.dueAtUtc ? new Date(a.dueAtUtc).getTime() : Number.POSITIVE_INFINITY;
+      const bDue = b.dueAtUtc ? new Date(b.dueAtUtc).getTime() : Number.POSITIVE_INFINITY;
+      return aDue - bDue;
+    }
+    return 0;
+  });
+
+  const activeCount = statsSource.filter((t) => !t.completed).length;
+  const completedCount = statsSource.length - activeCount;
 
   const hasActiveFilters =
     hasSearchQuery ||
@@ -106,7 +123,10 @@ export function TodoPanel({
       <div className={styles.sectionHeader}>
         <div className={styles.row} style={{ alignItems: "center", gap: "0.5rem" }}>
           <TaskIcon className={styles.iconTask} width={18} height={18} />
-          <h3 className={styles.sectionTitle}>Tasks & Focus Categories</h3>
+          <h3 className={styles.sectionTitle}>Tasks</h3>
+          <span className={styles.muted} style={{ fontSize: "0.78rem" }}>
+            ({activeCount} active · {completedCount} done)
+          </span>
         </div>
         <div className={styles.row} style={{ alignItems: "center" }}>
           <button type="button" onClick={onSwitchToSchedule} className={styles.linkButton}>
@@ -123,113 +143,81 @@ export function TodoPanel({
         </div>
       </div>
 
-      <div className={styles.categoryGrid} aria-label="Priority categories">
+      <div className={styles.chipGroup} aria-label="Priority categories">
         {CATEGORY_CARDS.map((cat) => {
           const matching = statsSource.filter((t) => t.priority === cat.priority);
-          const doneCount = matching.filter((t) => t.completed).length;
-          const pct = matching.length > 0 ? Math.round((doneCount / matching.length) * 100) : 0;
           const isActive = priorityFilter === cat.priority;
 
           return (
-            <div
+            <button
               key={cat.priority}
-              className={`${styles.categoryCard} ${cat.cardClass} ${isActive ? styles.categoryCardActive : ""}`}
+              type="button"
+              aria-pressed={isActive}
+              onClick={() =>
+                onPriorityFilterChange(
+                  isActive ? TaskPriority.UNSPECIFIED : cat.priority
+                )
+              }
+              className={`${styles.chip} ${isActive ? styles.chipActive : ""}`}
             >
-              <button
-                type="button"
-                aria-pressed={isActive}
-                onClick={() =>
-                  onPriorityFilterChange(
-                    isActive ? TaskPriority.UNSPECIFIED : cat.priority
-                  )
-                }
-                className={styles.categoryButton}
-              >
-                <span className={styles.categoryName}>{cat.label}</span>
-                <span className={styles.categoryMeta}>
-                  {matching.length} {matching.length === 1 ? "task" : "tasks"} · {pct}% done
-                </span>
-              </button>
-              <button
-                type="button"
-                aria-label={`Quick add ${cat.label} task`}
-                onClick={() => onOpenCreate(cat.priority)}
-                className={styles.categoryPlusButton}
-              >
-                +
-              </button>
-            </div>
+              {cat.label} ({matching.length})
+            </button>
           );
         })}
       </div>
 
-      <div className={styles.chipGroup} aria-label="Quick status filters">
-        <button
-          type="button"
-          aria-pressed={statusFilter === "all" && includeCompleted}
-          onClick={() => {
-            onStatusFilterChange("all");
-            onIncludeCompletedChange(true);
-          }}
-          className={`${styles.chip} ${statusFilter === "all" && includeCompleted ? styles.chipActive : ""}`}
-        >
-          All
-        </button>
-        <button
-          type="button"
-          aria-pressed={statusFilter === "active" || !includeCompleted}
-          onClick={() => {
-            onStatusFilterChange("active");
-            onIncludeCompletedChange(false);
-          }}
-          className={`${styles.chip} ${statusFilter === "active" || !includeCompleted ? styles.chipActive : ""}`}
-        >
-          Active only
-        </button>
-        <button
-          type="button"
-          aria-pressed={statusFilter === "due-soon"}
-          onClick={() => {
-            onStatusFilterChange("due-soon");
-            onIncludeCompletedChange(true);
-          }}
-          className={`${styles.chip} ${statusFilter === "due-soon" ? styles.chipActive : ""}`}
-        >
-          Due soon
-        </button>
-      </div>
-
       <div className={styles.toolbar}>
+        <div className={styles.chipGroup} aria-label="Quick status filters" style={{ marginBottom: 0 }}>
+          <button
+            type="button"
+            aria-pressed={statusFilter === "all" && includeCompleted}
+            onClick={() => {
+              onStatusFilterChange("all");
+              onIncludeCompletedChange(true);
+            }}
+            className={`${styles.chip} ${statusFilter === "all" && includeCompleted ? styles.chipActive : ""}`}
+          >
+            All
+          </button>
+          <button
+            type="button"
+            aria-pressed={statusFilter === "active" || !includeCompleted}
+            onClick={() => {
+              onStatusFilterChange("active");
+              onIncludeCompletedChange(false);
+            }}
+            className={`${styles.chip} ${statusFilter === "active" || !includeCompleted ? styles.chipActive : ""}`}
+          >
+            Active only
+          </button>
+          <button
+            type="button"
+            aria-pressed={statusFilter === "due-soon"}
+            onClick={() => {
+              onStatusFilterChange("due-soon");
+              onIncludeCompletedChange(true);
+            }}
+            className={`${styles.chip} ${statusFilter === "due-soon" ? styles.chipActive : ""}`}
+          >
+            Due soon
+          </button>
+        </div>
+
         <div className={styles.row} style={{ alignItems: "center" }}>
           <select
-            aria-label="Filter by priority"
-            value={priorityFilter}
-            onChange={(e) => onPriorityFilterChange(Number(e.target.value) as TaskPriority)}
+            aria-label="Sort tasks"
+            value={sortBy}
+            onChange={(e) => setSortBy(e.target.value as TaskSortBy)}
             className={styles.inputCompact}
           >
-            <option value={TaskPriority.UNSPECIFIED}>All priorities</option>
-            <option value={TaskPriority.HIGH}>High</option>
-            <option value={TaskPriority.MEDIUM}>Medium</option>
-            <option value={TaskPriority.LOW}>Low</option>
+            <option value="newest">Sort: Newest</option>
+            <option value="priority">Sort: High priority</option>
+            <option value="due">Sort: Due date</option>
           </select>
-          <label className={styles.inlineLabel}>
-            <input
-              type="checkbox"
-              checked={includeCompleted}
-              onChange={(e) => {
-                const checked = e.target.checked;
-                onIncludeCompletedChange(checked);
-                if (statusFilter === "active" && checked) {
-                  onStatusFilterChange("all");
-                }
-              }}
-            />
-            Show completed tasks
-          </label>
+          <span className={styles.muted}>
+            {visibleTasks.length} {visibleTasks.length === 1 ? "task" : "tasks"}
+          </span>
         </div>
-        <span className={styles.muted}>
-          {visibleTasks.length} {visibleTasks.length === 1 ? "task" : "tasks"}
-        </span>
       </div>
 
       {feedback && (

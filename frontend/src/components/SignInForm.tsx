@@ -46,11 +46,17 @@ export function SignInForm({ initialError = null, onSignedIn }: SignInFormProps)
   };
 
   return (
-    <section aria-label="Sign in" className={styles.authCard}>
-      <h2 style={{ margin: "0 0 0.45rem", fontSize: "1.35rem" }}>Sign in to Nudge</h2>
-      <p className={styles.muted} style={{ margin: "0 0 1.15rem" }}>
-        Protected by HttpOnly cookie authentication and role-based gRPC authorization.
-      </p>
+    <div className={styles.authPageWrap}>
+      <section aria-label="Sign in" className={styles.authCard}>
+        <h1 style={{ margin: "0 0 0.2rem", fontSize: "1.6rem", letterSpacing: "-0.02em" }}>
+          Nudge
+        </h1>
+        <h2 style={{ margin: "0 0 0.45rem", fontSize: "1.15rem", color: "#e2e8f0" }}>
+          Sign in to Nudge
+        </h2>
+        <p className={styles.muted} style={{ margin: "0 0 1.15rem" }}>
+          Protected by HttpOnly cookie authentication and role-based gRPC authorization.
+        </p>
 
       {error && (
         <div role="alert" className={styles.alert}>
@@ -120,6 +126,7 @@ export function SignInForm({ initialError = null, onSignedIn }: SignInFormProps)
           Admin (admin)
         </button>
       </div>
-    </section>
+      </section>
+    </div>
   );
 }

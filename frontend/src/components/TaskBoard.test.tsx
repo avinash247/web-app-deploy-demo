@@ -47,8 +47,10 @@ describe("TaskBoard (Dashboard Nav, Drawers, Profile & Unified Search)", () => {
 
     await user.click(screen.getByRole("button", { name: "Tasks" }));
     expect(await screen.findByLabelText("To-Do tasks")).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: /^Hello,/ })).not.toBeInTheDocument();
     expect(screen.queryByLabelText("Delete Alice own task")).not.toBeInTheDocument();
 
+    await user.click(screen.getByRole("button", { name: "Profile" }));
     await user.click(screen.getByRole("button", { name: "Sign Out" }));
     expect(await screen.findByRole("heading", { name: "Sign in to Nudge" })).toBeInTheDocument();
   });
@@ -92,11 +94,11 @@ describe("TaskBoard (Dashboard Nav, Drawers, Profile & Unified Search)", () => {
     expect(await screen.findByText("Verify Playwright E2E")).toBeInTheDocument();
     expect(screen.getByText("Due 2026-12-15")).toBeInTheDocument();
 
-    await user.selectOptions(screen.getByLabelText("Filter by priority"), String(TaskPriority.HIGH));
+    await user.click(screen.getByRole("button", { name: /^High Focus/ }));
     await waitFor(() => {
       expect(screen.queryByText("Low priority backlog")).not.toBeInTheDocument();
     });
-    await user.selectOptions(screen.getByLabelText("Filter by priority"), String(TaskPriority.UNSPECIFIED));
+    await user.click(screen.getByRole("button", { name: /^High Focus/ }));
 
     // Unified search finds BOTH task and event together
     await user.type(screen.getByLabelText("Search tasks and events"), "Playwright");
@@ -117,14 +119,14 @@ describe("TaskBoard (Dashboard Nav, Drawers, Profile & Unified Search)", () => {
     expect(within(detailDialog).getByText("Completed")).toBeInTheDocument();
     await user.click(within(detailDialog).getByRole("button", { name: "Close drawer" }));
 
-    // Clear unified search and delete task from Tasks view
+    // Clear unified search and verify Active-only chip + Admin delete on Tasks view
     await user.click(screen.getByRole("button", { name: "Clear" }));
-    await user.click(screen.getByLabelText("Show completed tasks"));
+    await user.click(screen.getByRole("button", { name: "Active only" }));
     await waitFor(() => {
       expect(screen.queryByText("Verify Playwright E2E")).not.toBeInTheDocument();
     });
 
-    await user.click(screen.getByLabelText("Show completed tasks"));
+    await user.click(screen.getByRole("button", { name: "All" }));
     expect(await screen.findByText("Verify Playwright E2E")).toBeInTheDocument();
 
     await user.click(screen.getByLabelText("Delete Verify Playwright E2E"));
@@ -371,6 +373,9 @@ describe("TaskBoard (Dashboard Nav, Drawers, Profile & Unified Search)", () => {
     await user.click(screen.getByRole("button", { name: "Reset filters" }));
     expect(await screen.findByText("Completed cleanup")).toBeInTheDocument();
 
+    await user.selectOptions(screen.getByLabelText("Sort tasks"), "priority");
+    await user.selectOptions(screen.getByLabelText("Sort tasks"), "due");
+
     // Navigate back to Dashboard and create an Event via Dashboard preview
     await user.click(screen.getByRole("button", { name: "Dashboard" }));
     expect(await screen.findByLabelText("Dashboard overview")).toBeInTheDocument();
@@ -382,8 +387,16 @@ describe("TaskBoard (Dashboard Nav, Drawers, Profile & Unified Search)", () => {
     await user.click(within(evtDrawer).getByRole("button", { name: "Schedule Event" }));
     expect(await screen.findByText("Morning Standup")).toBeInTheDocument();
 
-    // Navigate to Events view & test week strip filter
+    // Navigate to Events view & test week strip + scope filters (No Hello banner on Events)
     await user.click(screen.getByRole("button", { name: "Events" }));
+    expect(screen.queryByRole("heading", { name: /^Hello,/ })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Past" }));
+    expect(await screen.findByText("No events match this schedule filter.")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Show all dates" }));
+    await user.click(screen.getByRole("button", { name: "Upcoming" }));
+    expect(await screen.findByText("Morning Standup")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "All Events" }));
+
     const dayButtons = await screen.findAllByRole("button", { name: /^Filter schedule / });
     await user.click(dayButtons[0]);
     expect(await screen.findByText(/No events scheduled for/)).toBeInTheDocument();
@@ -397,9 +410,17 @@ describe("TaskBoard (Dashboard Nav, Drawers, Profile & Unified Search)", () => {
     expect(within(editStandupDrawer).getByRole("heading", { name: "Edit Event" })).toBeInTheDocument();
     await user.click(within(editStandupDrawer).getByRole("button", { name: "Cancel" }));
 
-    // Profile management nav page: update display name, title & reset defaults
+    // Profile management nav page: About & Activity dialog + update display name + reset
     await user.click(screen.getByRole("button", { name: "Profile" }));
     expect(await screen.findByLabelText("Profile management")).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: /^Hello,/ })).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "About & Activity" }));
+    const aboutDialog = await screen.findByRole("dialog");
+    expect(within(aboutDialog).getByRole("heading", { name: "About Nudge" })).toBeInTheDocument();
+    expect(within(aboutDialog).getByText("task-event-manager-flow")).toBeInTheDocument();
+    await user.click(within(aboutDialog).getByRole("button", { name: "Close drawer" }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     await user.clear(screen.getByLabelText("Display name"));
     await user.type(screen.getByLabelText("Display name"), "Principal Lead");
     await user.type(screen.getByLabelText("Role or focus title"), "Architecture Owner");
@@ -407,12 +428,15 @@ describe("TaskBoard (Dashboard Nav, Drawers, Profile & Unified Search)", () => {
     await user.click(screen.getByRole("button", { name: "Save Profile" }));
 
     expect(await screen.findByRole("status")).toHaveTextContent("Profile preferences saved.");
-    expect(screen.getByRole("heading", { name: "Hello, Principal Lead" })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Dashboard" }));
+    expect(await screen.findByRole("heading", { name: "Hello, Principal Lead" })).toBeInTheDocument();
 
+    await user.click(screen.getByRole("button", { name: "Profile" }));
     await user.click(screen.getByRole("button", { name: "Reset Defaults" }));
     expect(await screen.findByRole("status")).toHaveTextContent("Profile reset to defaults.");
-    expect(screen.getByRole("heading", { name: "Hello, admin" })).toBeInTheDocument();
-  });
+    await user.click(screen.getByRole("button", { name: "Dashboard" }));
+    expect(await screen.findByRole("heading", { name: "Hello, admin" })).toBeInTheDocument();
+  }, 15_000);
 
   it("exercises Dashboard preview actions, Drawer mutations, and Profile preference persistence", async () => {
     const user = userEvent.setup();
